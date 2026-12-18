@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# 비밀 값
+.env
+.env.*
+!.env.example
+
+# 로컬 데이터 (골든셋 원문 등은 올리지 않는다)
+data/local/
+logs/
+
+# IDE
+.idea/
+.vscode/
+.DS_Store

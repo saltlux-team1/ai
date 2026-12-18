@@ -1,0 +1,34 @@
+[project]
+name = "ai"
+version = "0.1.0"
+description = "나갈게 AI 서버 (FastAPI + LangGraph)"
+readme = "README.md"
+authors = [
+    { name = "doyeon", email = "doyun20445@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi[standard]>=0.168.3",
+    "httpx>=0.29.0",
+    "langchain>=1.7.0",
+    "langchain-chroma>=1.1.0",
+    "langchain-neo4j>=0.11.0",
+    "langchain-openai>=1.8.11",
+    "langchain-text-splitters>=1.1.3",
+    "langgraph>=1.3.4",
+    "langsmith>=0.18.0",
+    "neo4j>=6.4.1",
+    "neo4j-graphrag>=1.23.0",
+    "pydantic-settings>=2.16.4",
+    "pypdf>=6.21.4",
+    "python-dotenv>=1.2.4",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+    "nbclient>=0.11.0",
+    "nbformat>=5.11.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
