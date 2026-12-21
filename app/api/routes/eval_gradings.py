@@ -1,0 +1,26 @@
+"""IAPI-009 평가 채점. Spring JOB-10 이 문항·검색 방식마다 부른다."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+
+from app.core.security import InternalCall, require_backend_call
+from app.schemas.eval_grading import GradeRequest, GradeResponse
+from app.services.eval_grading import Grader, get_grader
+
+router = APIRouter(tags=["평가"])
+
+
+@router.post(
+    "/eval-gradings",
+    operation_id="gradeEvalAnswer",
+    summary="평가 채점",
+    response_model=GradeResponse,
+    response_model_by_alias=True,
+)
+async def grade_eval_answer(
+    body: GradeRequest,
+    call: Annotated[InternalCall, Depends(require_backend_call)],
+    grader: Annotated[Grader, Depends(get_grader)],
+) -> GradeResponse:
+    return await grader.grade(body, call)

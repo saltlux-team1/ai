@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     openai_timeout_seconds: float = 30.0
     llm_retry_attempts: int = 2
     llm_retry_wait_seconds: float = 1.0
+    # 호출 비용 계산용 단가 (USD / 100만 토큰). 모델을 바꾸면 같이 고친다
+    openai_input_usd_per_mtok: float = 0.0
+    openai_output_usd_per_mtok: float = 0.0
 
     # 리랭커 (제공사 미정)
     reranker_api_key: SecretStr | None = None
