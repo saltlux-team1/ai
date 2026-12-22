@@ -5,10 +5,11 @@ import math
 from dataclasses import dataclass
 from typing import Protocol
 
+import openai
 from langchain_core.embeddings import Embeddings
 
 from app.core.exceptions import AiServerError, ErrorCode
-from app.shared.retry import call_with_retry
+from app.shared.retry import call_with_retry, to_ai_error
 
 EMBEDDING_DIM = 3072
 
@@ -22,6 +23,57 @@ class EmbeddingResult:
 
 class Embedder(Protocol):
     async def embed(self, text: str) -> EmbeddingResult: ...
+
+
+@dataclass(frozen=True)
+class EmbeddingBatchResult:
+    vectors: list[list[float]]  # 보낸 글과 같은 순서
+    input_tokens: int
+
+
+class BatchEmbedder(Protocol):
+    model: str
+
+    async def embed_batch(self, texts: list[str]) -> EmbeddingBatchResult: ...
+
+
+class OpenAiBatchEmbedder:
+    """글 여러 개를 요청 한 번으로 임베딩한다 (IAPI-001). 재시도하지 않는다.
+
+    사용 토큰 수가 필요해서 LangChain 대신 OpenAI SDK를 바로 쓴다.
+    """
+
+    def __init__(self, client: openai.AsyncOpenAI, model: str) -> None:
+        self.client = client  # timeout·max_retries는 만드는 쪽에서 정한다
+        self.model = model
+
+    async def embed_batch(self, texts: list[str]) -> EmbeddingBatchResult:
+        try:
+            res = await self.client.embeddings.create(model=self.model, input=texts)
+        except openai.APITimeoutError as e:
+            raise AiServerError(ErrorCode.AI_TIMEOUT, detail=type(e).__name__) from e
+        except openai.OpenAIError as e:
+            raise to_ai_error(e) from e
+        except ValueError as e:  # SDK가 빈 응답을 받으면 던진다
+            raise AiServerError(
+                ErrorCode.AI_OUTPUT_INVALID, detail="임베딩 응답을 읽지 못함"
+            ) from e
+
+        data = sorted(res.data, key=lambda d: d.index)
+        if [d.index for d in data] != list(range(len(texts))):
+            raise AiServerError(
+                ErrorCode.AI_OUTPUT_INVALID,
+                detail=f"임베딩 {len(data)}개 != 요청 {len(texts)}개",
+            )
+        for d in data:
+            if len(d.embedding) != EMBEDDING_DIM:
+                raise AiServerError(
+                    ErrorCode.AI_OUTPUT_INVALID,
+                    detail=f"임베딩 차원 {len(d.embedding)} != {EMBEDDING_DIM}",
+                )
+        return EmbeddingBatchResult(
+            vectors=[d.embedding for d in data], input_tokens=res.usage.prompt_tokens
+        )
 
 
 class LangChainEmbedder:
@@ -74,4 +126,11 @@ class FakeEmbedder:
             vector=[v / norm for v in vector],
             model=self.model,
             input_tokens=len(words),
+        )
+
+    async def embed_batch(self, texts: list[str]) -> EmbeddingBatchResult:
+        results = [await self.embed(text) for text in texts]
+        return EmbeddingBatchResult(
+            vectors=[r.vector for r in results],
+            input_tokens=sum(r.input_tokens for r in results),
         )
