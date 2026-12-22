@@ -22,6 +22,7 @@ class QuestionWork(TypedDict):
 def build_draft_graph(question_agent: Any):
     """같은 문항 그래프를 독립 상태로 실행한 뒤 원래 문항 순서로 모은다."""
 
+    # 문항 ID 중복과 초안 작성(채움)인지 확인
     def prepare(state: DraftRunState) -> dict:
         ids = [task["question_id"] for task in state["tasks"]]
         if len(ids) != len(set(ids)):
@@ -30,6 +31,7 @@ def build_draft_graph(question_agent: Any):
             raise ValueError("초안에는 채움 문항만 전달할 수 있습니다")
         return {}
 
+    # 다음에 어느 노드를 어떤 데이터로 실행할지 결정
     def dispatch(state: DraftRunState) -> list[Send] | str:
 
         if not state["tasks"]:
@@ -37,12 +39,14 @@ def build_draft_graph(question_agent: Any):
 
         return [Send("question", {"task": task}) for task in state["tasks"]]
 
+    # 문항 1개를 받아서 초기 상태를 만들고 question_agent 실행
     def run_question(work: QuestionWork) -> dict:
 
         result = question_agent.invoke(initial_agent_state(work["task"]))
 
         return {"results": [result["result"]]}
 
+    # 모인 답변이 요청 문항과 일치하는지 확인 및 원래 요청 순서대로 정리
     def aggregate(state: DraftRunState) -> dict:
 
         expected = [task["question_id"] for task in state["tasks"]]

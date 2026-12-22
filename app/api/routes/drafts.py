@@ -68,7 +68,7 @@ def write_draft(
     """문항별 초안을 생성한다. 저장과 업무 재시도는 Spring이 맡는다."""
 
     del caller  # 인증은 의존성에서 수행하고, 토큰은 그래프 State에 넣지 않는다.
-    graph = graph_factory()
+    graph = graph_factory() # 실행할 그래프를 가져온다.
     try:
         result = graph.invoke(
             initial_draft_run_state(draft_tasks(payload)),
@@ -77,9 +77,10 @@ def write_draft(
     except ValueError as exc:
         raise AiServerError(ErrorCode.AI_OUTPUT_INVALID, detail=str(exc)) from exc
 
+    # 응답 json의 모양과 값을 담음
     return DraftResponse(
         conversation_id=f"run-draft-{payload.scope.handover_id}-{uuid4().hex}",
-        answers=result["answers"],
-        ai_calls=[],
-        tool_calls=[],
+        answers=result["answers"],  # 그래프가 만든 문항별 답변
+        ai_calls=[],    # LLM 호출 기록 
+        tool_calls=[],  # tool 호출 기록
     )
