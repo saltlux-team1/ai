@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     app_env: str = "local"  # local | dev | prod
     log_level: str = "INFO"
     fake_ai: bool = False
+    iapi_012_smoke: bool = False  # 가짜 모델로 Spring 검색 호출 확인 (FAKE_AI=true)
 
     # 서버 간 인증
     backend_service_token: SecretStr | None = None  # Spring → AI 서버

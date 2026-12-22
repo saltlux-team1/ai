@@ -1,6 +1,5 @@
 """
-IAPI-004 초안 쓰기
-실제 검색 연결(IAPI-012) 전에는 FAKE_AI 모드로 검증한다.
+IAPI-004 초안 쓰기. FAKE_AI에서 IAPI_012_SMOKE를 켜면 Spring 검색을 호출한다.
 """
 
 from functools import lru_cache
@@ -10,6 +9,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends
 
 from app.agents.alphabot.draft_graph import build_draft_graph
+from app.agents.alphabot.evidence_client import build_evidence_search
 from app.agents.alphabot.fakes import NoEvidenceModel, no_evidence_search
 from app.agents.alphabot.question_agent import build_question_agent
 from app.agents.alphabot.state import Task, initial_draft_run_state
@@ -67,8 +67,19 @@ def write_draft(
 ) -> DraftResponse:
     """문항별 초안을 생성한다. 저장과 업무 재시도는 Spring이 맡는다."""
 
-    del caller  # 인증은 의존성에서 수행하고, 토큰은 그래프 State에 넣지 않는다.
-    graph = graph_factory() # 실행할 그래프를 가져온다.
+    conversation_id = f"run-draft-{payload.scope.handover_id}-{uuid4().hex}"
+    settings = get_settings()
+    if settings.fake_ai and settings.iapi_012_smoke:
+        search = build_evidence_search(
+            settings,
+            scope=payload.scope,
+            caller=caller,
+            conversation_id=conversation_id,
+            query_vector=[1.0] + [0.0] * 3071,  # 임시) 임베딩 없이 HTTP 연결만 확인한다.
+        )
+        graph = build_draft_graph(build_question_agent(NoEvidenceModel(), search))
+    else:
+        graph = graph_factory() # 실행할 그래프를 가져온다.
     try:
         result = graph.invoke(
             initial_draft_run_state(draft_tasks(payload)),
@@ -79,7 +90,7 @@ def write_draft(
 
     # 응답 json의 모양과 값을 담음
     return DraftResponse(
-        conversation_id=f"run-draft-{payload.scope.handover_id}-{uuid4().hex}",
+        conversation_id=conversation_id,
         answers=result["answers"],  # 그래프가 만든 문항별 답변
         ai_calls=[],    # LLM 호출 기록 
         tool_calls=[],  # tool 호출 기록
