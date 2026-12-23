@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     langsmith_tracing: bool = False
     langsmith_api_key: SecretStr | None = None
     langsmith_project: str = "nagalge-ai"
+    langsmith_endpoint: str = "https://api.smith.langchain.com"
+    # LangSmith 작업 한 번 전체 시간 제한. Spring 읽기 제한(60초)보다 짧게
+    langsmith_timeout_seconds: float = 30.0
 
     @field_validator(
         "backend_service_token",
