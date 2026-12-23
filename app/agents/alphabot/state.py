@@ -18,9 +18,9 @@ class Task(TypedDict):
     section: str | None # 문항이 속한 섹션 이름. 없으면 None
     name: str           # 문항 이름. 예: "정기 회의 시간"
     required: bool      # 양식에서 필수 문항인지 여부
-    # 채움: 초안 답변 작성
-    # 채움또는질문: 근거가 있으면 채우고, 없으면 작성자에게 질문
-    # 질문만: 기존 내용에 대해 작성자에게 질문
+    # 채움: 초안 답변 작성(fill)
+    # 채움또는질문: 근거가 있으면 채우고, 없으면 작성자에게 질문(ask or fill or 생략(충돌시))
+    # 질문만: 기존 내용에 대해 작성자에게 질문(ask)
     mode: Literal["채움", "채움또는질문", "질문만"]
     existing_content: str | None # 문항에 이미 적힌 내용. 초안 작성에서는 None, 보완 질문에서는 기존 내용을 전달할 수 있음
     rejection_reason: NotRequired[str | None]  # 보완 질문의 반려 사유. 질문만 항목에서 사용
