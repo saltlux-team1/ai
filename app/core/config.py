@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     openai_input_usd_per_mtok: float = 0.0
     openai_output_usd_per_mtok: float = 0.0
 
+    # 채점기 실험 (judge/). 모델과 설정은 app/schemas/eval_judge.py에 고정돼 있다
+    anthropic_api_key: SecretStr | None = None
+
     # 리랭커 (제공사 미정)
     reranker_api_key: SecretStr | None = None
 
@@ -55,6 +58,7 @@ class Settings(BaseSettings):
         "ai_service_token",
         "run_scope_secret",
         "openai_api_key",
+        "anthropic_api_key",
         "reranker_api_key",
         "langsmith_api_key",
         mode="before",

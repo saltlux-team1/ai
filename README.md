@@ -35,6 +35,7 @@ app/
     └── betabot/   # 베타봇 (IAPI-007)
 docs/
 └── eval/          # 채점기 실험용 골든셋 설명
+judge/             # 채점기 프롬프트 실험 (judge/README.md)
 tests/
 data/
 ```
