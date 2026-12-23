@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage
 
+from app.agents.alphabot.followup_graph import QUESTION_SYSTEM_PROMPT, SELECT_SYSTEM_PROMPT
 from app.agents.alphabot.question_agent import EvidenceCandidate
 
 
@@ -39,3 +40,27 @@ class NoEvidenceModel:
 
 def no_evidence_search(query: str) -> list[EvidenceCandidate]:
     return []
+
+
+class FakeFollowupModel:
+    """
+    보완 질문의 관련 항목 고르기·질문 만들기 가짜 모델.
+    관련 항목은 받은 작성 항목을 모두 고르고, 질문은 문항 이름으로 만든다.
+    """
+
+    def invoke(self, messages):
+        system = messages[0].content
+        user = messages[1].content
+
+        if system == SELECT_SYSTEM_PROMPT:
+            items = json.loads(user.split("작성 항목:\n", 1)[1])
+            output = {"related": [{"workItemId": item["workItemId"], "why": "가짜"} for item in items]}
+
+        elif system == QUESTION_SYSTEM_PROMPT:
+            name = user.split("\n", 1)[0].removeprefix("문항: ")
+            output = {"question": f"{name}에 대해 알려 주시겠어요?", "missing": name}
+
+        else:
+            raise ValueError("알 수 없는 프롬프트입니다")
+            
+        return AIMessage(content=json.dumps(output, ensure_ascii=False))
