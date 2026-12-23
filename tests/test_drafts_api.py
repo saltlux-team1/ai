@@ -18,8 +18,10 @@ REQUEST = {
     "confirmedValues": [],
 }
 
-
-def test_draft_api_returns_one_empty_answer_per_question_with_fake_evidence():
+def test_draft_api_returns_one_empty_answer_per_question_with_fake_evidence(monkeypatch):
+    settings = Settings(_env_file=None, fake_ai=True, iapi_012_smoke=False)
+    monkeypatch.setattr("app.api.routes.drafts.get_settings", lambda: settings)
+    
     graph = build_draft_graph(build_question_agent(NoEvidenceModel(), no_evidence_search))
     app.dependency_overrides[require_backend_call] = lambda: InternalCall(
         run_scope="test-scope", trace_id="trace-1"
@@ -62,6 +64,7 @@ def test_fake_mode_runs_through_service_auth_without_external_calls(monkeypatch)
     settings = Settings(
         _env_file=None,
         fake_ai=True,
+        iapi_012_smoke=False,
         backend_service_token=SecretStr("test-only-token"),
     )
     monkeypatch.setattr("app.main.get_settings", lambda: settings)
