@@ -33,6 +33,8 @@ app/
 └── agents/
     ├── alphabot/  # 알파봇 (인수인계서 작성)
     └── betabot/   # 베타봇 (IAPI-007)
+docs/
+└── eval/          # 채점기 실험용 골든셋 설명
 tests/
 data/
 ```
