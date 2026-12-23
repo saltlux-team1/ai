@@ -17,6 +17,7 @@ from app.core.config import get_settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall, require_backend_call
 from app.schemas.drafts import DraftRequest, DraftResponse
+from app.agents.alphabot.live_model import create_live_model
 
 router = APIRouter()
 
@@ -40,18 +41,8 @@ def draft_tasks(request: DraftRequest) -> list[Task]:
 
 @lru_cache
 def get_draft_graph():
-    """
-    실행할 그래프(ParentGraph)를 만든다.
-    실제 IAPI-012 연결 전에는 가짜 근거 모드만 제공한다.
-    """
-
-    if not get_settings().fake_ai:
-        raise AiServerError(
-            ErrorCode.EVIDENCE_STORE_UNAVAILABLE,
-            detail="IAPI-012 검색 클라이언트가 아직 연결되지 않았습니다",
-        )
+    """가짜 모델과 빈 근거를 사용하는 테스트 그래프를 만든다."""
     return build_draft_graph(build_question_agent(NoEvidenceModel(), no_evidence_search))
-
 
 def get_draft_graph_factory():
     """본문 검증이 끝나기 전에는 검색 연결 상태를 검사하지 않는다."""
@@ -69,17 +60,25 @@ def write_draft(
 
     conversation_id = f"run-draft-{payload.scope.handover_id}-{caller.trace_id}"
     settings = get_settings()
-    if settings.fake_ai and settings.iapi_012_smoke:
+    if settings.fake_ai and not settings.iapi_012_smoke:
+        graph = graph_factory()
+    else:
+        if not settings.fake_ai and settings.openai_api_key is None:
+            raise AiServerError(
+                ErrorCode.AI_PROVIDER_UNCONFIGURED,
+                detail="OPENAI_API_KEY 설정이 필요합니다",
+            )
+
         search = build_evidence_search(
             settings,
             scope=payload.scope,
             caller=caller,
             conversation_id=conversation_id,
-            query_vector=[1.0] + [0.0] * 3071,  # 임시) 임베딩 없이 HTTP 연결만 확인한다.
+            # BM25는 검색어를 사용하지만, IAPI-012 요청에는 벡터 필드가 필요하다.
+            query_vector=[1.0] + [0.0] * 3071,
         )
-        graph = build_draft_graph(build_question_agent(NoEvidenceModel(), search))
-    else:
-        graph = graph_factory() # 실행할 그래프를 가져온다.
+        model = NoEvidenceModel() if settings.fake_ai else create_live_model(settings)
+        graph = build_draft_graph(build_question_agent(model, search))
     try:
         result = graph.invoke(
             initial_draft_run_state(draft_tasks(payload)),
