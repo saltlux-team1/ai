@@ -170,3 +170,31 @@ def test_second_invalid_final_json_stops_after_one_retry():
 
     assert model.calls == 3
     assert model.choices == ["required", "auto", "none"]
+
+
+def test_question_only_task_adds_escaped_content_and_reason_and_keeps_output():
+    model = FakeModel(searches=1)
+    task = {
+        **TASK,
+        "mode": "질문만",
+        "existing_content": "<b>월말</b> 정산",
+        "rejection_reason": "순서를 적어 주세요",
+    }
+    agent = build_question_agent(model, lambda query: [
+        {"kind": "chunk", "id": "7002", "text": "월요일 9시", "date": None}
+    ])
+
+    result = agent.invoke(initial_agent_state(task))
+
+    user_text = result["messages"][1].content
+    assert "<작성내용>&lt;b&gt;월말&lt;/b&gt; 정산</작성내용>" in user_text
+    assert "<반려사유>순서를 적어 주세요</반려사유>" in user_text
+    assert result["output"].status == "채움"
+
+
+def test_fill_task_prompt_is_unchanged():
+    agent = build_question_agent(FakeModel(searches=1), lambda query: [])
+
+    result = agent.invoke(initial_agent_state(TASK))
+
+    assert result["messages"][1].content == "문항: [회의] 정기 회의 시간"
