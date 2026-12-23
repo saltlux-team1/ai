@@ -4,7 +4,7 @@ IAPI-004 초안 쓰기. FAKE_AI에서 IAPI_012_SMOKE를 켜면 Spring 검색을 
 
 from functools import lru_cache
 from typing import Annotated, Any
-from uuid import uuid4
+
 
 from fastapi import APIRouter, Depends
 
@@ -67,7 +67,7 @@ def write_draft(
 ) -> DraftResponse:
     """문항별 초안을 생성한다. 저장과 업무 재시도는 Spring이 맡는다."""
 
-    conversation_id = f"run-draft-{payload.scope.handover_id}-{uuid4().hex}"
+    conversation_id = f"run-draft-{payload.scope.handover_id}-{caller.trace_id}"
     settings = get_settings()
     if settings.fake_ai and settings.iapi_012_smoke:
         search = build_evidence_search(
