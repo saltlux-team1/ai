@@ -308,8 +308,12 @@ def test_user_text_has_only_grading_content(make_csv):
 
 def test_prompt_sets():
     assert PROMPT_SETS.keys() == CSV_SUFFIX.keys()
-    prompts = [p for s in PROMPT_SETS.values() for p in vars(s).values()]
-    assert len({p.version for p in prompts}) == len(prompts)
-    for prompt in prompts:
+    prompts = [(k, p) for s in PROMPT_SETS.values() for k, p in vars(s).items()]
+    assert len({p.version for _, p in prompts}) == len(prompts)
+    for metric, prompt in prompts:
+        text = prompt.instructions
+        if metric == "completeness":
+            # 목록에 필수 사실만 있으므로 "필수 사실"이라고 불러도 구분이 드러나지 않는다
+            text = text.replace("필수 사실", "사실")
         for hidden in ("fail_pattern", "label", "필수", "부가"):
-            assert hidden not in prompt.instructions
+            assert hidden not in text

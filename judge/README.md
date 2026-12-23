@@ -75,8 +75,8 @@ Faithfulness는 폴더 이름이 `{일반 버전}+{함정 버전}`입니다.
 |---|---|
 | [judge/prompts/team1.py](prompts/team1.py) | 1조 |
 | [judge/prompts/team2.py](prompts/team2.py) | 2조 |
-| [judge/prompts/merged.py](prompts/merged.py) | 통합 |
-| [judge/prompts/starter.py](prompts/starter.py) | 고치지 않음. 세 조가 함께 출발한 v0이고 비교 기준 |
+| [judge/prompts/merged.py](prompts/merged.py) | 통합. 팀 공유본의 예시 프롬프트에서 출발 |
+| [judge/prompts/starter.py](prompts/starter.py) | 고치지 않음. 1조와 2조가 함께 출발한 v0이고 비교 기준 |
 
 ### 교체 순서
 
