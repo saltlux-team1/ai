@@ -209,7 +209,7 @@ F1과 F2가 모두 필수라면 필수 일부 누락이라 4점이고, 틀린 �
 | Accuracy | `질문`, `answer_text`, 사실 목록 | `gold_facts` 칸 | 넘기지 않음 |
 | Completeness | `질문`, `answer_text`, 사실 목록 | `필수 사실` 칸 | 넘기지 않음 |
 
-아래는 LangChain으로 Accuracy를 채점하는 예시입니다. `langchain-anthropic`은 아직 저장소에 없어 채점기를 만들 때 추가합니다.
+아래는 LangChain으로 Accuracy를 채점하는 예시입니다. 실제 실험은 이 방식으로 만든 [judge](../../judge/README.md)로 돌립니다.
 
 ```python
 import json
@@ -270,7 +270,7 @@ result = grade(
 summary = summarize(results, labels)  # labels: {answer_id: "wrong" 또는 "right"}
 ```
 
-`instructions`와 `user_text()`가 각자 만드는 프롬프트입니다.
+`instructions`가 각자 만드는 프롬프트입니다. `user_text()`는 `judge/runner.py`에 있고 세 조가 함께 씁니다.
 
 - Faithfulness 함정 문항은 `output_schema()`와 `grade()` 양쪽에 `is_trap=True`를 넘깁니다.
 - LangChain의 `with_structured_output()`에는 `output_schema()`를 그대로 넣을 수 없습니다. 위 예시처럼 `output_config`에 넣습니다.
