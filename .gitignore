@@ -14,6 +14,7 @@ __pycache__/
 # 로컬 데이터 (골든셋 원문 등은 올리지 않는다)
 data/local/
 logs/
+scripts/local
 
 # IDE
 .idea/
