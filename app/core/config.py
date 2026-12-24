@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     backend_service_token: SecretStr | None = None  # Spring → AI 서버
     ai_service_token: SecretStr | None = None  # AI 서버 → Spring (IAPI-012)
     run_scope_secret: SecretStr | None = None
+    graph_extraction_scope_secret: SecretStr | None = None
     backend_base_url: str = "http://localhost:8080"
 
     # LLM (OpenAI)
@@ -47,6 +48,7 @@ class Settings(BaseSettings):
         "backend_service_token",
         "ai_service_token",
         "run_scope_secret",
+        "graph_extraction_scope_secret",
         "openai_api_key",
         "reranker_api_key",
         "langsmith_api_key",
