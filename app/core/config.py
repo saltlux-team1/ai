@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr | None = None
     openai_model: str = "gpt-6-luna"
     embedding_model: str = "text-embedding-3-large"
+    embedding_timeout_seconds: float = 55.0  # IAPI-001 전체 제한 (Spring 60초보다 짧게)
+    openai_embedding_usd_per_mtok: float = 0.13  # 비용 계산용 (USD / 100만 토큰)
     openai_timeout_seconds: float = 30.0
     llm_retry_attempts: int = 2
     llm_retry_wait_seconds: float = 1.0
