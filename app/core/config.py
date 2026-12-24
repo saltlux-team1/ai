@@ -36,6 +36,24 @@ class Settings(BaseSettings):
     llm_retry_attempts: int = 2
     llm_retry_wait_seconds: float = 1.0
 
+    # 베타봇 (IAPI-007)
+    beta_question_max_chars: int = 1000  # 질문 길이 상한 (구현 담당자가 정함, C-37)
+    beta_history_max_turns: int = 6  # 모델에 넣을 앞 대화 수 (최근 것부터)
+    beta_retrieve_limit: int = 20  # IAPI-012에 요청할 후보 수
+    beta_rerank_top_k: int = 8  # 답 생성에 넘길 근거 수
+    beta_rerank_min_score: float | None = None  # 이 점수 미만 근거는 버림
+    beta_max_searches: int = 2  # 근거 찾기 최대 횟수 (첫 검색 포함, 다시 찾기 1번)
+    beta_timeout_seconds: float = 9.0  # 요청 전체 시간 제한 (IAPI-007 검토값)
+    # chat completions에서 도구를 쓰려면 gpt-6-luna는 none이어야 함 (추론을 켜려면 Responses API로)
+    beta_reasoning_effort: str | None = "none"
+    beta_max_completion_tokens: int = 4096
+    evidence_timeout_seconds: float = 2.0  # IAPI-012 시간 제한 (검토값)
+
+    # OpenAI 가격 (1M 토큰당 USD, costUsd 계산용. 모르면 0)
+    openai_price_input: float = 0.0
+    openai_price_cached_input: float = 0.0
+    openai_price_output: float = 0.0
+
     # 리랭커 (제공사 미정)
     reranker_api_key: SecretStr | None = None
 
@@ -52,6 +70,8 @@ class Settings(BaseSettings):
         "openai_api_key",
         "reranker_api_key",
         "langsmith_api_key",
+        "beta_rerank_min_score",
+        "beta_reasoning_effort",
         mode="before",
     )
     @classmethod
