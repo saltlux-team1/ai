@@ -8,6 +8,9 @@
 | `make_chunks.py` | 문서 추출본을 청크 파일로 만듭니다. |
 | `Bm25.java` | 순정 BM25로 문항마다 청크 상위 1,000개를 찾습니다. |
 | `score.py` | 검색 결과를 채점합니다. 어떤 검색 방법의 결과든 같은 형식이면 됩니다. |
+| `sparse_retrieval.py` | KURE 희소 색인을 만들고 희소 검색과 BM25 결합 결과를 생성합니다. |
+| `compare_sparse.py` | 같은 문항의 점수로 유형별 평균과 BM25 대비 짝지은 검정을 계산합니다. |
+| `sparse_experiment.toml` | 모델 버전, 검색 조건, 평가 지표를 고정합니다. |
 
 아래 명령은 모두 저장소 맨 위 폴더(`pyproject.toml`이 있는 곳)에서 실행합니다.
 
@@ -63,7 +66,47 @@ uv run python retrieval/score.py data/local/bm25/qrels.txt data/local/bm25/run_b
 
 리랭커는 앞 단계에서 청크를 몇 개 받았는지 함께 적습니다. 순정 BM25의 Recall@25가 0.8411이라, 상위 25개만 넘기면 리랭커의 Recall은 이 값을 넘을 수 없습니다.
 
-## 5. 청크를 다시 만들 때
+## 5. KURE 희소 검색과 BM25 결합
+
+같은 청크 본문과 질문 원문을 문서와 질문에 맞는 방식으로 인코딩합니다. 문서에는 `[D] `, 질문에는 `[Q] `를 붙이고, 특수 토큰을 포함해 최대 8,192토큰을 사용합니다. 벡터의 내적으로 희소 검색 상위 100개를 구합니다. 결합은 BM25와 희소 검색의 상위 100개에 각각 `1 / (60 + 순위)`를 더하는 RRF를 사용합니다. 희소 검색과 RRF에서 점수가 같으면 청크 ID 오름차순으로 정렬합니다. [KURE-Sparse-nano 모델 카드](https://huggingface.co/nlpai-lab/KURE-Sparse-nano)
+
+Linux CPU 16개에서 프로세스 4개와 프로세스당 스레드 4개로 색인합니다. 모델 카드의 풀링과 같은 가중치를 계산하면서 최대 풀링 뒤에 로그 변환을 적용하고, 한 문서의 어휘 점수만 한 번에 메모리에 둡니다. 패딩을 줄이기 위해 토큰 수가 비슷한 청크를 묶습니다. 각 청크는 결과에 한 번씩 들어갑니다.
+
+```bash
+uv venv --no-project --python 3.12 data/local/.venv-retrieval
+uv pip install --python data/local/.venv-retrieval/bin/python \
+  --index pytorch=https://download.pytorch.org/whl/cpu \
+  'torch==2.8.0+cpu' 'transformers==5.14.1' 'tokenizers==0.22.2' \
+  'huggingface-hub==1.33.0' 'numpy==2.4.6' 'scipy==1.17.1'
+
+root=data/local/bm25
+env_dir=data/local/.venv-retrieval/bin
+"$env_dir/hf" download nlpai-lab/KURE-Sparse-nano \
+  --revision a2ad884bbb6e8d03f3b5f3973548047bdffb27d4 --local-dir "$root/kure-model" \
+  config.json model.safetensors tokenizer.json tokenizer_config.json \
+  1_ShiftedTopKSpladePooling/config.json
+
+export HF_HUB_OFFLINE=1 CUDA_VISIBLE_DEVICES='' OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=4 OMP_NUM_THREADS=4 MKL_DYNAMIC=FALSE TOKENIZERS_PARALLELISM=false
+
+"$env_dir/python" -m retrieval.sparse_retrieval build \
+  "$root/chunks_900-1100.jsonl" "$root/kure-model" "$root/sparse_index"
+"$env_dir/python" -m retrieval.sparse_retrieval search \
+  "$root/queries.tsv" "$root/run_bm25.txt" "$root/kure-model" "$root/sparse_index" "$root"
+
+for method in bm25 sparse rrf; do
+  "$env_dir/python" retrieval/score.py \
+    "$root/qrels.txt" "$root/run_$method.txt" "$root/scores_$method.csv"
+done
+"$env_dir/python" -m retrieval.compare_sparse "$root/qrels.txt" "$root/queries.tsv" \
+  "$root/run_bm25.txt" "$root/run_sparse.txt" "$root/run_rrf.txt" > "$root/comparison.json"
+```
+
+- 색인, 검색 결과, 문항별 점수와 시간은 `data/local/bm25/`에 저장합니다. 색인 명령이 중단되면 같은 설정과 출력 폴더로 다시 실행해 완료된 색인 배치를 이어서 쓸 수 있습니다. `index_measurements.json`의 `resumed_chunks`에서 재사용한 청크 수를 확인합니다.
+- `Bm25.java`에 네 번째 인자로 시간 기록 JSON 경로, 다섯 번째 인자로 `100`을 주면 상위 100개를 검색할 때의 색인 시간과 문항별 검색 시간을 측정합니다. 희소 검색은 `search_timings.csv`에서 인코딩, 내적 검색, RRF 시간을 확인합니다.
+- 전체 90문항의 평균과 단순·결합·변경 문항별 평균을 비교합니다. 주 지표는 nDCG@10입니다. 같은 문항끼리 짝지은 양측 t검정의 보정 전 p값과 평균 차이의 95% 신뢰구간을 계산합니다.
+
+## 6. 청크를 다시 만들 때
 
 ```bash
 uv run python retrieval/make_chunks.py <추출본 폴더> <locations 폴더> data/local/bm25/chunks_900-1100.jsonl
