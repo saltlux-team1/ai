@@ -1,12 +1,12 @@
-"""베타봇 그래프 state
+"""베타봇 그래프 state.
 
-X-Run-Scope 토큰은 넣지 않는다 (모델 입력, 로그 금지). 클라이언트 호출 때 따로 넘긴다
+X-Run-Scope 토큰은 모델 입력과 로그에 남지 않게 여기가 아니라 context.py에 둔다.
 """
 
 import operator
 from typing import Annotated, TypedDict
 
-from app.agents.betabot.model import ConflictDraft, SearchRound
+from app.agents.betabot.models import ConflictDraft, SearchRound
 from app.schemas.beta_answer import Conflict, HistoryTurn, Verdict
 from app.schemas.common import AiCall, EvidenceRef, ToolCall
 

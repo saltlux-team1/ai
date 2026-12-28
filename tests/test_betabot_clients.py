@@ -9,8 +9,8 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableLambda
 
-from app.agents.betabot.chat_model import ChatBetaModel
-from app.agents.betabot.model import (
+from app.agents.betabot.llm import ChatBetaModel
+from app.agents.betabot.models import (
     AnswerDraft,
     SearchOutcome,
     SearchRequest,

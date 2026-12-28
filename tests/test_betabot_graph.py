@@ -1,15 +1,18 @@
 """베타봇 그래프: 가짜 클라이언트로 세 판정(답함·모름·업무 밖), 다시 찾기, 출력 검증."""
 
+import asyncio
+import dataclasses
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from app.agents.betabot.graph import BetaDeps, BetaSettings
-from app.agents.betabot.model import (
+from app.agents.betabot.context import BetaDeps, BetaSettings
+from app.agents.betabot.fakes import FakeBetaModel
+from app.agents.betabot.models import (
     AgentStep,
     AnswerDraft,
     ConflictDraft,
-    FakeBetaModel,
     LlmUsage,
     QueryPlan,
     SearchOutcome,
@@ -253,3 +256,39 @@ def test_앞_대화는_최근_것만_넣음(ask):
     assert [t.question for t in model.history_seen] == [
         f"q{i}" for i in range(10 - max_turns, 10)
     ]
+
+
+# ====================================
+# 시간 제한
+# ====================================
+
+
+class HangingEvidenceClient(FakeEvidenceClient):
+    """응답이 끝내 오지 않는 Spring."""
+
+    async def search(self, query, *, run_scope, trace_id):
+        await asyncio.Event().wait()
+
+
+def test_전체_시간을_넘기면_504_AI_TIMEOUT(monkeypatch):
+    monkeypatch.setattr(get_settings(), "backend_service_token", SecretStr(TOKEN))
+    monkeypatch.setattr(get_settings(), "beta_timeout_seconds", 0.01)
+    hanging = dataclasses.replace(deps(), evidence=HangingEvidenceClient())
+    app.dependency_overrides[get_beta_deps] = lambda: hanging
+
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                URL,
+                headers=HEADERS,
+                json={
+                    "scope": {"companyId": "11", "handoverId": "501"},
+                    "question": PRICE_QUESTION,
+                    "history": [],
+                },
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 504
+    assert response.json()["businessCode"] == "AI_TIMEOUT"

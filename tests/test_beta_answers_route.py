@@ -1,4 +1,7 @@
-"""IAPI-007 라우트: 인증과 요청 검증. 답 만들기(그래프)는 아직 없어 500 INTERNAL."""
+"""IAPI-007 라우트: 인증, 요청 검증, 키가 없을 때의 503.
+
+답 만들기(그래프)는 test_betabot_graph.py에서 확인한다.
+"""
 
 import pytest
 from fastapi.testclient import TestClient
