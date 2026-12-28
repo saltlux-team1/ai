@@ -1,4 +1,4 @@
-"""IAPI-001 임베딩. Spring JOB-02·JOB-05·API-036·API-049가 부른다."""
+"""임베딩 만들기 (IAPI-001). Spring JOB-02·JOB-05·API-036·API-049가 부른다."""
 
 from typing import Annotated
 
@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 
 from app.core.security import InternalCall, require_backend_call
 from app.schemas.embedding import EmbeddingRequest, EmbeddingResponse
-from app.services.embedding import EmbeddingService, get_embedding_service
+from app.services.embedding_service import EmbeddingService, get_embedding_service
 
 router = APIRouter(tags=["임베딩"])
 
