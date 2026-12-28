@@ -1,4 +1,4 @@
-"""베타봇 답 만들기 (IAPI-007) 요청, 응답"""
+"""베타봇 답 만들기 (IAPI-007) 요청, 응답."""
 
 from enum import StrEnum
 
@@ -20,7 +20,7 @@ from app.schemas.common import (
 
 
 class HistoryTurn(RequestModel):
-    """같은 대화의 앞 질문과 답"""
+    """같은 대화의 앞 질문과 답."""
 
     question: str
     answer: str
@@ -33,13 +33,15 @@ class BetaAnswerRequest(RequestModel):
 
     @field_validator("question")
     @classmethod
-    def question_not_blank_and_short(cls, v: str) -> str:
-        if not v.strip():
+    def question_not_blank_and_short(cls, question: str) -> str:
+        if not question.strip():
             raise ValueError("blank")
+
         # 길이 상한은 구현 담당자가 정함. 화면 API QUESTION_TOO_LONG도 같은 값을 쓴다
-        if len(v) > get_settings().beta_question_max_chars:
+        if len(question) > get_settings().beta_question_max_chars:
             raise ValueError("too_long")
-        return v
+
+        return question
 
 
 # ====================================
@@ -54,7 +56,7 @@ class Verdict(StrEnum):
 
 
 class Conflict(CamelModel):
-    """근거끼리 값이 다를 때, 답에 안 쓴 다른 값 (SFR-047)"""
+    """근거끼리 값이 다를 때, 답에 안 쓴 다른 값 (SFR-047)."""
 
     value: str
     evidence: list[EvidenceRef]

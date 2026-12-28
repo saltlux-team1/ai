@@ -1,11 +1,12 @@
-"""베타봇 모델 출력 형식 (구조화 출력)"""
+"""베타봇 모델 출력 형식 (구조화 출력)."""
 
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
+# 클래스 docstring은 스키마 설명으로 모델에 전달될 수 있어 함부로 바꾸지 않는다
 
-# prepare 결과
+
 class QueryPlanOutput(BaseModel):
     """질문 판정과 첫 검색 문장."""
 
@@ -18,7 +19,6 @@ class ConflictOutput(BaseModel):
     evidence_ids: list[str]
 
 
-# 최종 답. validate_output 에서 근거 ID 를 다시 검사한다
 class AnswerOutput(BaseModel):
     """최종 판정과 답."""
 
