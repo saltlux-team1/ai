@@ -37,7 +37,11 @@ class StubQuestionGraph:
         self.seen_ids.append(question_id)
         answer = DraftAnswer(question_id, f"답 {question_id}", [f"chunk-{question_id}"])
 
-        return {"result": dataclasses.replace(answer, **self.changes)}
+        return {
+            "result": dataclasses.replace(answer, **self.changes),
+            "ai_calls": [],
+            "tool_calls": [],
+        }
 
 
 @pytest.fixture

@@ -7,6 +7,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langgraph.runtime import Runtime
 
 from app.agents.alphabot.context import AlphaContext
+from app.agents.alphabot.llm import AlphaModel
 from app.agents.alphabot.models import (
     FollowupAction,
     FollowupResult,
@@ -17,11 +18,14 @@ from app.agents.alphabot.models import (
 from app.agents.alphabot.outputs import AnswerStatus
 from app.agents.alphabot.prompts.messages import (
     QUESTION_CORRECTION,
+    QUESTION_VERSION,
     SELECT_CORRECTION,
+    SELECT_VERSION,
     build_question_messages,
     build_select_messages,
 )
 from app.agents.alphabot.question_graph import question_graph
+from app.agents.alphabot.records import CallRecorder
 from app.agents.alphabot.state import FollowupState, TaskWork, create_question_state
 from app.agents.alphabot.validators import (
     find_known_content,
@@ -43,8 +47,10 @@ async def select_related(
     if reason is None or not items:
         return {}
 
+    recorder = CallRecorder(runtime.context, owner="select")
+    model = runtime.context.deps.model
     selected_ids = await _call_with_correction(
-        runtime.context.deps.model.select_related,
+        lambda messages: recorder.run(model.select_related(messages), SELECT_VERSION),
         build_select_messages(reason, items),
         parse=parse_selected_ids,
         correction=SELECT_CORRECTION,
@@ -56,7 +62,7 @@ async def select_related(
         if item.work_item_id in selected_ids
     ]
 
-    return {"tasks": state["tasks"] + related}
+    return {"tasks": state["tasks"] + related, "ai_calls": recorder.ai_calls}
 
 
 async def plan_item(work: TaskWork, runtime: Runtime[AlphaContext]) -> dict[str, Any]:
@@ -67,11 +73,12 @@ async def plan_item(work: TaskWork, runtime: Runtime[AlphaContext]) -> dict[str,
     )
     output = final["output"]
     answer = final["result"]
+    records = {"ai_calls": final["ai_calls"], "tool_calls": final["tool_calls"]}
 
     if task.mode == TaskMode.FILL_OR_ASK:
         # 어느 값이 맞는지 고르게 하는 질문은 만들지 않기로 해서 결과에서 뺀다
         if output.status == AnswerStatus.CONFLICT:
-            return {"omitted_ids": [task.task_id]}
+            return records | {"omitted_ids": [task.task_id]}
 
         if answer.content is not None:
             fill = FollowupResult(
@@ -81,17 +88,23 @@ async def plan_item(work: TaskWork, runtime: Runtime[AlphaContext]) -> dict[str,
                 source_chunk_ids=answer.source_chunk_ids,
             )
 
-            return {"results": [fill]}
+            return records | {"results": [fill]}
 
-    question = await _call_with_correction(
-        runtime.context.deps.model.write_question,
-        build_question_messages(task, find_known_content(final["refs"], output)),
-        parse=parse_question,
-        correction=QUESTION_CORRECTION,
+    # 문항 그래프가 매긴 번호 다음부터 이어서 기록한다
+    recorder = CallRecorder(
+        runtime.context, owner=task.task_id, previous_count=len(final["ai_calls"])
+    )
+    known = find_known_content(final["refs"], output)
+    question = await _write_question(
+        task, known, model=runtime.context.deps.model, recorder=recorder
     )
     ask = FollowupResult(task.task_id, FollowupAction.ASK, question=question)
 
-    return {"results": [ask]}
+    return {
+        "results": [ask],
+        "ai_calls": final["ai_calls"] + recorder.ai_calls,
+        "tool_calls": final["tool_calls"],
+    }
 
 
 async def collect_results(state: FollowupState) -> dict[str, Any]:
@@ -111,6 +124,17 @@ async def collect_results(state: FollowupState) -> dict[str, Any]:
 # ====================================
 # 모델 호출, 검사
 # ====================================
+
+
+async def _write_question(
+    task: Task, known: str | None, *, model: AlphaModel, recorder: CallRecorder
+) -> str:
+    return await _call_with_correction(
+        lambda messages: recorder.run(model.write_question(messages), QUESTION_VERSION),
+        build_question_messages(task, known),
+        parse=parse_question,
+        correction=QUESTION_CORRECTION,
+    )
 
 
 async def _call_with_correction[T](

@@ -54,8 +54,10 @@ def test_근거가_없으면_문항마다_빈_답을_돌려줌(settings, without
         {"questionId": "801", "content": None, "sourceChunkIds": []},
         {"questionId": "802", "content": None, "sourceChunkIds": []},
     ]
-    assert body["aiCalls"] == []
-    assert body["toolCalls"] == []
+    call_refs = [call["callRef"] for call in body["aiCalls"]]
+    assert call_refs == ["801-c1", "801-c2", "802-c1", "802-c2"]
+    assert {call["purpose"] for call in body["aiCalls"]} == {"draft"}
+    assert [call["callRef"] for call in body["toolCalls"]] == ["801-c1", "802-c1"]
 
 
 def test_건_ID가_없으면_422(without_auth):

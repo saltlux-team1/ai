@@ -7,7 +7,7 @@ import logging
 
 from app.agents.alphabot.context import MAX_CONCURRENT_TASKS, AlphaContext, AlphaDeps
 from app.agents.alphabot.followup_graph import followup_graph
-from app.agents.alphabot.models import FollowupResult, Task, TaskMode, WrittenItem
+from app.agents.alphabot.models import Task, TaskMode, WrittenItem
 from app.agents.alphabot.state import FollowupState, create_followup_state
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
@@ -49,7 +49,7 @@ async def plan_followups(
             ",".join(final["omitted_ids"]),
         )
 
-    return _to_response(context.conversation_id, final["ordered_results"])
+    return _to_response(context.conversation_id, final)
 
 
 def _validate_request(request: FollowupRequest, *, trace_id: str) -> None:
@@ -99,6 +99,7 @@ def _build_context(
         # Spring이 X-Run-Scope에 서명한 실행 ID와 같아야 한다. 다르면 IAPI-012가 거절한다
         conversation_id=f"run-followup-{handover_id}-{call.trace_id}",
         trace_id=call.trace_id,
+        purpose="followup",
         run_scope=call.run_scope,
     )
 
@@ -123,9 +124,7 @@ def _build_initial_state(request: FollowupRequest) -> FollowupState:
     return create_followup_state(tasks, request.rejection_reason, written_items)
 
 
-def _to_response(
-    conversation_id: str, results: list[FollowupResult]
-) -> FollowupResponse:
+def _to_response(conversation_id: str, final: FollowupState) -> FollowupResponse:
     return FollowupResponse(
         conversation_id=conversation_id,
         results=[
@@ -136,9 +135,8 @@ def _to_response(
                 source_chunk_ids=result.source_chunk_ids,
                 question=result.question,
             )
-            for result in results
+            for result in final["ordered_results"]
         ],
-        # TODO(suyoungbang): AI 호출과 도구 호출 기록 담기
-        ai_calls=[],
-        tool_calls=[],
+        ai_calls=final["ai_calls"],
+        tool_calls=final["tool_calls"],
     )

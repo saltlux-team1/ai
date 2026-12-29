@@ -79,7 +79,13 @@ class StubQuestionGraph:
             source_chunk_ids=["7002"] if is_filled else [],
         )
 
-        return {"refs": REFS, "output": output, "result": result}
+        return {
+            "refs": REFS,
+            "output": output,
+            "result": result,
+            "ai_calls": [],
+            "tool_calls": [],
+        }
 
 
 class StubModel:

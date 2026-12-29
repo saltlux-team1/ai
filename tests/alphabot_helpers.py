@@ -52,6 +52,7 @@ def make_context(model=None, evidence=None) -> AlphaContext:
         handover_id="501",
         conversation_id="run-test-501-trace-1",
         trace_id="trace-1",
+        purpose="draft",
         run_scope="test-scope",
     )
 

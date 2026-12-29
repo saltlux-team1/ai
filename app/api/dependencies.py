@@ -14,6 +14,7 @@ from app.agents.alphabot.context import AlphaDeps
 from app.agents.alphabot.evidence_client import HttpEvidenceSearcher
 from app.agents.alphabot.fakes import FakeAlphaModel, FakeEvidenceSearcher
 from app.agents.alphabot.llm import ChatAlphaModel
+from app.agents.alphabot.models import Pricing as AlphaPricing
 from app.agents.betabot.context import BetaDeps, BetaSettings
 from app.agents.betabot.fakes import FakeBetaModel
 from app.agents.betabot.llm import ChatBetaModel, Pricing
@@ -132,14 +133,20 @@ def get_alpha_deps() -> AlphaDeps | None:
     if settings.ai_service_token is None:
         return None
 
+    evidence = HttpEvidenceSearcher(
+        get_backend_http(), settings.ai_service_token.get_secret_value()
+    )
+    if settings.fake_ai:
+        return AlphaDeps(model=FakeAlphaModel(), evidence=evidence)
+
     return AlphaDeps(
-        model=(
-            FakeAlphaModel()
-            if settings.fake_ai
-            else ChatAlphaModel(get_alpha_chat_model())
-        ),
-        evidence=HttpEvidenceSearcher(
-            get_backend_http(), settings.ai_service_token.get_secret_value()
+        model=ChatAlphaModel(get_alpha_chat_model()),
+        evidence=evidence,
+        model_name=settings.openai_model,
+        pricing=AlphaPricing(
+            input=settings.openai_price_input,
+            cached_input=settings.openai_price_cached_input,
+            output=settings.openai_price_output,
         ),
     )
 
