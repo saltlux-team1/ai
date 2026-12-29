@@ -6,10 +6,14 @@
 from enum import StrEnum
 from typing import Protocol
 
+import openai
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.runnables import Runnable
 
 from app.agents.alphabot.tools import FindEvidence
+from app.core.exceptions import AiServerError, ErrorCode
+from app.shared.retry import to_ai_error
 
 
 class ToolChoice(StrEnum):
@@ -49,10 +53,21 @@ class ChatAlphaModel:
             [FindEvidence], tool_choice=tool_choice.value, parallel_tool_calls=False
         )
 
-        return await llm.ainvoke(messages)
+        return await _call_model(llm, messages)
 
     async def select_related(self, messages: list[BaseMessage]) -> AIMessage:
-        return await self._llm.ainvoke(messages)
+        return await _call_model(self._llm, messages)
 
     async def write_question(self, messages: list[BaseMessage]) -> AIMessage:
-        return await self._llm.ainvoke(messages)
+        return await _call_model(self._llm, messages)
+
+
+async def _call_model(llm: Runnable, messages: list[BaseMessage]) -> AIMessage:
+    """모델을 한 번 부르고 OpenAI 오류를 명세 오류 코드로 바꾼다."""
+    # Spring 작업(JOB-06, JOB-07)이 다시 부르므로 여기서는 재시도하지 않는다
+    try:
+        return await llm.ainvoke(messages)
+    except openai.APITimeoutError as e:
+        raise AiServerError(ErrorCode.AI_TIMEOUT, detail=type(e).__name__) from e
+    except openai.OpenAIError as e:
+        raise to_ai_error(e) from e

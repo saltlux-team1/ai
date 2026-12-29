@@ -3,12 +3,14 @@
 클라이언트 조립은 app/api/dependencies.py에 있다. 저장과 업무 재시도는 Spring이 맡는다.
 """
 
+import asyncio
 import logging
 
 from app.agents.alphabot.context import MAX_CONCURRENT_TASKS, AlphaContext, AlphaDeps
 from app.agents.alphabot.followup_graph import followup_graph
 from app.agents.alphabot.models import Task, TaskMode, WrittenItem
 from app.agents.alphabot.state import FollowupState, create_followup_state
+from app.core.config import get_settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.followups import (
@@ -34,11 +36,14 @@ async def plan_followups(
 
     context = _build_context(request, call, deps)
     try:
-        final = await followup_graph.ainvoke(
-            _build_initial_state(request),
-            config={"max_concurrency": MAX_CONCURRENT_TASKS},
-            context=context,
-        )
+        async with asyncio.timeout(get_settings().alpha_timeout_seconds):
+            final = await followup_graph.ainvoke(
+                _build_initial_state(request),
+                config={"max_concurrency": MAX_CONCURRENT_TASKS},
+                context=context,
+            )
+    except TimeoutError as e:
+        raise AiServerError(ErrorCode.AI_TIMEOUT) from e
     except ValueError as e:
         raise AiServerError(ErrorCode.AI_OUTPUT_INVALID, detail=str(e)) from e
 

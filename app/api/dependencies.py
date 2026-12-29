@@ -112,8 +112,6 @@ def get_embedding_service() -> EmbeddingService:
 # ====================================
 
 
-# TODO(suyoungbang): 재시도를 call_with_retry로 옮기고 max_retries=0으로 맞추기
-#   - OpenAI 장애 때 나가는 오류 코드가 바뀌므로 오류 코드 변환 작업에서 함께 한다
 @cache
 def get_alpha_chat_model() -> ChatOpenAI:
     settings = get_settings()
@@ -122,7 +120,7 @@ def get_alpha_chat_model() -> ChatOpenAI:
         model=settings.openai_model,
         api_key=settings.openai_api_key,
         timeout=settings.openai_timeout_seconds,
-        max_retries=max(0, settings.llm_retry_attempts - 1),
+        max_retries=0,  # Spring 작업이 다시 부른다. 여기서도 하면 재시도가 곱해진다
     )
 
 
