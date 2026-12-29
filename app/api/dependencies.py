@@ -18,8 +18,17 @@ from app.agents.alphabot.models import Pricing as AlphaPricing
 from app.agents.betabot.context import BetaDeps, BetaSettings
 from app.agents.betabot.fakes import FakeBetaModel
 from app.agents.betabot.llm import ChatBetaModel, Pricing
+from app.agents.eval_grading.fakes import FakeGrader
+from app.agents.eval_grading.llm import OpenAiJsonChat
 from app.core.config import Settings, get_settings
 from app.services.embedding_service import EmbeddingService
+from app.services.eval_grading_service import Grader, LlmGrader
+from app.services.eval_record_service import (
+    FakeRecorder,
+    LangSmithRecorder,
+    LangSmithStore,
+    Recorder,
+)
 from app.services.trace_deletion_service import (
     FakeTraceDeleter,
     LangSmithTraceDeleter,
@@ -217,6 +226,42 @@ def get_beta_deps() -> BetaDeps | None:
         return None
 
     return build_real_beta_deps()
+
+
+# ====================================
+# 평가
+# ====================================
+
+
+def get_grader() -> Grader:
+    settings = get_settings()
+    if settings.fake_ai:
+        return FakeGrader()
+
+    return LlmGrader(
+        OpenAiJsonChat(settings),
+        settings.llm_retry_attempts,
+        settings.llm_retry_wait_seconds,
+    )
+
+
+@cache
+def _get_eval_record_store() -> LangSmithStore:
+    """클라이언트와 프로젝트 ID를 다시 쓴다."""
+    return LangSmithStore(get_settings())
+
+
+def get_recorder() -> Recorder:
+    settings = get_settings()
+    if settings.langsmith_api_key is None and settings.fake_ai:
+        return FakeRecorder()
+
+    return LangSmithRecorder(
+        _get_eval_record_store(),
+        settings.langsmith_eval_project,
+        settings.langsmith_timeout_seconds,
+        settings.langsmith_poll_seconds,
+    )
 
 
 # ====================================
