@@ -1,0 +1,43 @@
+[data]
+chunks = 44561
+questions = 90
+chunks_sha256 = "6bc9aac4705d67d0deded5d96833630a25983006878e9c43d3f43117096ea2c8"
+
+[model]
+id = "nlpai-lab/KURE-Sparse-nano"
+revision = "a2ad884bbb6e8d03f3b5f3973548047bdffb27d4"
+device = "cpu"
+dtype = "float32"
+max_tokens = 8192
+dimensions = 36282
+query_prefix = "[Q] "
+document_prefix = "[D] "
+batch_size = 4
+shard_size = 64
+workers = 4
+threads = 4
+
+[model.file_sha256]
+"config.json" = "a837a628d8b482b6ba56af52efc20590d67cccffdf1e7a5618030a88dfda2a74"
+"model.safetensors" = "d90ec7893b24d3c1a4db4be1a8f550f9b305dce546b339cbb72bdd95fe3ed602"
+"tokenizer.json" = "58e7d1edd61000f576acd4fdc89ea269c44f4532b65bb42e52ef5165c1ea3c1a"
+"tokenizer_config.json" = "f463da4ed05c53f17f09e7f1bba6fb9e7b3762027c8e4b739066affac86e384e"
+"1_ShiftedTopKSpladePooling/config.json" = "266df613cd5daa1c9c01a27ac89b023efaf55407db6ccc6bab8763f562cc5689"
+
+[bm25]
+lucene = "10.5.0"
+analyzer = "StandardAnalyzer"
+k1 = 1.2
+b = 0.75
+
+[ranking]
+sparse_similarity = "dot"
+depth = 100
+rrf_k = 60
+tie_breaker = "chunk_id_ascending"
+
+[evaluation]
+metrics = ["nDCG@10", "Recall@5", "Recall@25"]
+primary_metric = "nDCG@10"
+confidence_level = 0.95
+paired_test = "two_sided_t"

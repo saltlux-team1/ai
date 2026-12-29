@@ -49,7 +49,9 @@ class OpenAiBatchEmbedder:
 
     async def embed_batch(self, texts: list[str]) -> EmbeddingBatchResult:
         try:
-            res = await self.client.embeddings.create(model=self.model, input=texts)
+            response = await self.client.embeddings.create(
+                model=self.model, input=texts
+            )
         except openai.APITimeoutError as e:
             raise AiServerError(ErrorCode.AI_TIMEOUT, detail=type(e).__name__) from e
         except openai.OpenAIError as e:
@@ -59,20 +61,23 @@ class OpenAiBatchEmbedder:
                 ErrorCode.AI_OUTPUT_INVALID, detail="임베딩 응답을 읽지 못함"
             ) from e
 
-        data = sorted(res.data, key=lambda d: d.index)
-        if [d.index for d in data] != list(range(len(texts))):
+        embeddings = sorted(response.data, key=lambda item: item.index)
+        if [item.index for item in embeddings] != list(range(len(texts))):
             raise AiServerError(
                 ErrorCode.AI_OUTPUT_INVALID,
-                detail=f"임베딩 {len(data)}개 != 요청 {len(texts)}개",
+                detail=f"임베딩 {len(embeddings)}개 != 요청 {len(texts)}개",
             )
-        for d in data:
-            if len(d.embedding) != EMBEDDING_DIM:
+
+        for item in embeddings:
+            if len(item.embedding) != EMBEDDING_DIM:
                 raise AiServerError(
                     ErrorCode.AI_OUTPUT_INVALID,
-                    detail=f"임베딩 차원 {len(d.embedding)} != {EMBEDDING_DIM}",
+                    detail=f"임베딩 차원 {len(item.embedding)} != {EMBEDDING_DIM}",
                 )
+
         return EmbeddingBatchResult(
-            vectors=[d.embedding for d in data], input_tokens=res.usage.prompt_tokens
+            vectors=[item.embedding for item in embeddings],
+            input_tokens=response.usage.prompt_tokens,
         )
 
 
