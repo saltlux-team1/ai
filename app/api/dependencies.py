@@ -20,6 +20,12 @@ from app.agents.betabot.fakes import FakeBetaModel
 from app.agents.betabot.llm import ChatBetaModel, Pricing
 from app.core.config import Settings, get_settings
 from app.services.embedding_service import EmbeddingService
+from app.services.trace_deletion_service import (
+    FakeTraceDeleter,
+    LangSmithTraceDeleter,
+    LangSmithTraceStore,
+    TraceDeleter,
+)
 from app.shared.embedding import (
     FakeEmbedder,
     LangChainEmbedder,
@@ -213,3 +219,22 @@ def get_beta_deps() -> BetaDeps | None:
         return None
 
     return build_real_beta_deps()
+
+
+# ====================================
+# 건 종료
+# ====================================
+
+
+@cache
+def _get_trace_store() -> LangSmithTraceStore:
+    """클라이언트와 프로젝트 ID를 다시 쓴다."""
+    return LangSmithTraceStore(get_settings())
+
+
+def get_trace_deleter() -> TraceDeleter:
+    settings = get_settings()
+    if settings.langsmith_api_key is None and settings.fake_ai:
+        return FakeTraceDeleter()
+
+    return LangSmithTraceDeleter(_get_trace_store(), settings.langsmith_timeout_seconds)
