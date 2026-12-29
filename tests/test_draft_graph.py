@@ -1,141 +1,133 @@
-import json
+"""초안 그래프: 문항 나누기, 요청 순서, 결과 검사."""
+
+import dataclasses
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 
-from app.agents.alphabot.draft_graph import build_draft_graph
-from app.agents.alphabot.question_agent import build_question_agent
-from app.agents.alphabot.state import initial_draft_run_state
+from app.agents.alphabot.draft_graph import draft_graph
+from app.agents.alphabot.fakes import (
+    FakeAlphaModel,
+    create_search_message,
+    to_json_message,
+)
+from app.agents.alphabot.models import DraftAnswer
+from app.agents.alphabot.state import create_draft_state
+from tests.alphabot_helpers import (
+    ANSWER,
+    make_candidate,
+    make_context,
+    make_task,
+    run_graph,
+)
 
 
-def task(question_id: str) -> dict:
-    return {
-        "task_id": question_id,
-        "question_id": question_id,
-        "section": "회의",
-        "name": f"문항 {question_id}",
-        "required": True,
-        "mode": "채움",
-        "existing_content": None,
-    }
+class StubQuestionGraph:
+    """문항 그래프 자리에 넣어 문항마다 정해진 답을 돌려준다."""
 
+    def __init__(self, **changes) -> None:
+        self.seen_ids: list[str] = []
+        self.changes = changes
 
-class StubQuestionAgent:
-    def __init__(self, answer_override=None):
-        self.seen = []
-        self.answer_override = answer_override
-
-    def invoke(self, state):
+    async def ainvoke(self, state, *, context):
         assert state["messages"] == []
         assert state["refs"] == {}
-        assert state["tool_count"] == 0
-        question_id = state["task"]["question_id"]
-        self.seen.append(question_id)
-        answer = {
-            "questionId": question_id,
-            "content": f"답 {question_id}",
-            "sourceChunkIds": [f"chunk-{question_id}"],
-        }
-        if self.answer_override is not None:
-            answer = self.answer_override(answer)
-        return {"result": answer}
+        assert state["search_count"] == 0
+        question_id = state["task"].question_id
+        self.seen_ids.append(question_id)
+        answer = DraftAnswer(question_id, f"답 {question_id}", [f"chunk-{question_id}"])
+
+        return {"result": dataclasses.replace(answer, **self.changes)}
 
 
-def test_parent_runs_each_question_and_preserves_input_order():
-    agent = StubQuestionAgent()
-    tasks = [task("q-3"), task("q-1"), task("q-2")]
+@pytest.fixture
+def use_stub(monkeypatch):
+    def replace_question_graph(**changes) -> StubQuestionGraph:
+        stub = StubQuestionGraph(**changes)
+        monkeypatch.setattr("app.agents.alphabot.draft_nodes.question_graph", stub)
 
-    result = build_draft_graph(agent).invoke(
-        initial_draft_run_state(tasks), config={"max_concurrency": 3}
-    )
+        return stub
 
-    assert set(agent.seen) == {"q-1", "q-2", "q-3"}
-    assert [answer["questionId"] for answer in result["answers"]] == ["q-3", "q-1", "q-2"]
-    assert [answer["sourceChunkIds"] for answer in result["answers"]] == [
+    return replace_question_graph
+
+
+def make_tasks(*question_ids: str):
+    return [make_task(i, name=f"문항 {i}") for i in question_ids]
+
+
+def test_문항마다_실행하고_요청_순서로_돌려줌(use_stub):
+    stub = use_stub()
+
+    final = run_graph(draft_graph, create_draft_state(make_tasks("q-3", "q-1", "q-2")))
+
+    assert set(stub.seen_ids) == {"q-1", "q-2", "q-3"}
+    assert [answer.question_id for answer in final["answers"]] == ["q-3", "q-1", "q-2"]
+    assert [answer.source_chunk_ids for answer in final["answers"]] == [
         ["chunk-q-3"],
         ["chunk-q-1"],
         ["chunk-q-2"],
     ]
 
 
-def test_empty_tasks_do_not_call_question_agent():
-    agent = StubQuestionAgent()
-    result = build_draft_graph(agent).invoke(initial_draft_run_state([]))
-    assert result["answers"] == []
-    assert agent.seen == []
+def test_문항이_없으면_모델을_부르지_않음(use_stub):
+    stub = use_stub()
+
+    final = run_graph(draft_graph, create_draft_state([]))
+
+    assert final["answers"] == []
+    assert stub.seen_ids == []
 
 
-def test_duplicate_question_id_is_rejected_before_dispatch():
-    agent = StubQuestionAgent()
+def test_문항_ID가_겹치면_실행_전에_오류(use_stub):
+    stub = use_stub()
+
     with pytest.raises(ValueError, match="중복"):
-        build_draft_graph(agent).invoke(initial_draft_run_state([task("q-1"), task("q-1")]))
-    assert agent.seen == []
+        run_graph(draft_graph, create_draft_state(make_tasks("q-1", "q-1")))
+
+    assert stub.seen_ids == []
 
 
-def test_parent_rejects_mismatched_child_result():
-    agent = StubQuestionAgent(lambda answer: {**answer, "questionId": "other"})
+def test_요청에_없는_문항의_답이면_오류(use_stub):
+    use_stub(question_id="other")
+
     with pytest.raises(ValueError, match="일치하지"):
-        build_draft_graph(agent).invoke(initial_draft_run_state([task("q-1")]))
+        run_graph(draft_graph, create_draft_state(make_tasks("q-1")))
 
 
-def test_parent_rejects_content_without_source():
-    agent = StubQuestionAgent(lambda answer: {**answer, "sourceChunkIds": []})
+def test_내용이_있는데_출처가_없으면_오류(use_stub):
+    use_stub(source_chunk_ids=[])
+
     with pytest.raises(ValueError, match="출처"):
-        build_draft_graph(agent).invoke(initial_draft_run_state([task("q-1")]))
+        run_graph(draft_graph, create_draft_state(make_tasks("q-1")))
 
 
-def test_parent_with_real_question_graph_keeps_evidence_per_question():
-    class Model:
-        def bind_tools(self, tools, *, tool_choice, parallel_tool_calls):
-            return self
-
-        def invoke(self, messages):
+def test_문항마다_찾은_근거가_서로_섞이지_않음():
+    class Model(FakeAlphaModel):
+        async def answer(self, messages, *, tool_choice):
             if isinstance(messages[-1], HumanMessage):
                 question = messages[-1].content.removeprefix("문항: [회의] ")
-                return AIMessage(
-                    content="",
-                    tool_calls=[
-                        {
-                            "name": "find_evidence",
-                            "args": {"query_text": question},
-                            "id": f"call-{question}",
-                            "type": "tool_call",
-                        }
-                    ],
-                )
+                return create_search_message(question)
+
             assert isinstance(messages[-1], ToolMessage)
-            evidence = messages[-1].content
-            answer = "첫째 답" if "chunk-q-1" in evidence else "둘째 답"
-            return AIMessage(
-                content=json.dumps(
-                    {
-                        "status": "채움",
-                        "evidence": [{"ref": "E1", "label": "답함"}],
-                        "answer": answer,
-                        "usedRefs": ["E1"],
-                    },
-                    ensure_ascii=False,
-                )
-            )
+            is_first = "chunk-q-1" in messages[-1].content
+            text = "첫째 답" if is_first else "둘째 답"
 
-    def search(query):
-        question_id = query.removeprefix("문항 ")
-        return [
-            {
-                "kind": "chunk",
-                "id": f"chunk-{question_id}",
-                "text": f"chunk-{question_id}의 근거",
-                "date": None,
-            }
-        ]
+            return to_json_message({**ANSWER, "answer": text})
 
-    question_agent = build_question_agent(Model(), search)
-    result = build_draft_graph(question_agent).invoke(
-        initial_draft_run_state([task("q-1"), task("q-2")]),
-        config={"max_concurrency": 2},
+    class Searcher:
+        async def search(self, query, *, run_scope, trace_id):
+            chunk_id = f"chunk-{query.query_text.removeprefix('문항 ')}"
+
+            return [make_candidate(chunk_id, f"{chunk_id}의 근거")]
+
+    final = run_graph(
+        draft_graph,
+        create_draft_state(make_tasks("q-1", "q-2")),
+        make_context(Model(), Searcher()),
+        max_concurrency=2,
     )
 
-    assert result["answers"] == [
-        {"questionId": "q-1", "content": "첫째 답", "sourceChunkIds": ["chunk-q-1"]},
-        {"questionId": "q-2", "content": "둘째 답", "sourceChunkIds": ["chunk-q-2"]},
+    assert final["answers"] == [
+        DraftAnswer("q-1", "첫째 답", ["chunk-q-1"]),
+        DraftAnswer("q-2", "둘째 답", ["chunk-q-2"]),
     ]
