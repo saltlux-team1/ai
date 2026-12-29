@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api.routes import beta_answers, embeddings, graph_extractions
+from app.api.routes import beta_answers, embeddings, graph_extractions, trace_deletions
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 
@@ -31,3 +31,4 @@ def health() -> dict:
 app.include_router(beta_answers.router, prefix="/internal/v1")
 app.include_router(embeddings.router, prefix="/internal/v1")
 app.include_router(graph_extractions.router, prefix="/internal/v1")
+app.include_router(trace_deletions.router, prefix="/internal/v1")
