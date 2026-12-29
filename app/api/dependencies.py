@@ -24,6 +24,12 @@ from app.services.eval_record_service import (
     LangSmithStore,
     Recorder,
 )
+from app.services.trace_deletion_service import (
+    FakeTraceDeleter,
+    LangSmithTraceDeleter,
+    LangSmithTraceStore,
+    TraceDeleter,
+)
 from app.shared.embedding import (
     FakeEmbedder,
     LangChainEmbedder,
@@ -203,3 +209,22 @@ def get_recorder() -> Recorder:
         settings.langsmith_timeout_seconds,
         settings.langsmith_poll_seconds,
     )
+
+
+# ====================================
+# 건 종료
+# ====================================
+
+
+@cache
+def _get_trace_store() -> LangSmithTraceStore:
+    """클라이언트와 프로젝트 ID를 다시 쓴다."""
+    return LangSmithTraceStore(get_settings())
+
+
+def get_trace_deleter() -> TraceDeleter:
+    settings = get_settings()
+    if settings.langsmith_api_key is None and settings.fake_ai:
+        return FakeTraceDeleter()
+
+    return LangSmithTraceDeleter(_get_trace_store(), settings.langsmith_timeout_seconds)
