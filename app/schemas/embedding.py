@@ -1,4 +1,4 @@
-"""IAPI-001 임베딩 요청·응답 DTO."""
+"""임베딩 만들기 요청과 응답 DTO (IAPI-001)."""
 
 from enum import StrEnum
 
@@ -29,10 +29,11 @@ class EmbeddingRequest(RequestModel):
 
     @field_validator("inputs")
     @classmethod
-    def refs_are_unique(cls, inputs: list[EmbeddingInput]) -> list[EmbeddingInput]:
+    def validate_unique_refs(cls, inputs: list[EmbeddingInput]) -> list[EmbeddingInput]:
         # ref가 겹치면 어느 글의 벡터인지 알 수 없다
         if len({i.ref for i in inputs}) != len(inputs):
             raise PydanticCustomError("duplicate_ref", "ref가 겹쳐요")
+
         return inputs
 
 

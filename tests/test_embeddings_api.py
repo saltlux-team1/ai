@@ -1,19 +1,21 @@
-"""IAPI-001 POST /internal/v1/embeddings 테스트. OpenAI는 HTTP 단계에서 가짜로 바꾼다."""
+"""임베딩 만들기 (IAPI-001) 테스트. OpenAI는 HTTP 단계에서 가짜로 바꾼다."""
 
 import asyncio
 import json
 import logging
+from collections.abc import Awaitable, Callable, Iterator
 
 import httpx
 import openai
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.dependencies import get_embedding_service
 from app.core.config import get_settings
 from app.main import app
 from app.schemas.embedding import EmbeddingInput
-from app.services import embedding as service
-from app.services.embedding import EmbeddingService, get_embedding_service
+from app.services import embedding_service
+from app.services.embedding_service import EmbeddingService
 from app.shared.embedding import EMBEDDING_DIM, OpenAiBatchEmbedder
 
 URL = "/internal/v1/embeddings"
@@ -33,9 +35,11 @@ BODY = {
     ],
 }
 
+type OpenAiHandler = Callable[[list[str]], httpx.Response | Awaitable[httpx.Response]]
+
 
 @pytest.fixture(autouse=True)
-def settings(monkeypatch):
+def embedding_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("BACKEND_SERVICE_TOKEN", TOKEN)
     monkeypatch.setenv("FAKE_AI", "false")
     monkeypatch.setenv("OPENAI_API_KEY", "")
@@ -46,57 +50,77 @@ def settings(monkeypatch):
 
 
 @pytest.fixture
-def client():
+def client() -> TestClient:
     return TestClient(app, raise_server_exceptions=False)
 
 
-def vector(first: float, dim: int = EMBEDDING_DIM) -> list[float]:
-    return [first] + [0.0] * (dim - 1)
+def build_openai_item(
+    index: int, first_value: float, dimension: int = EMBEDDING_DIM
+) -> dict:
+    vector = [first_value] + [0.0] * (dimension - 1)
+
+    return {"object": "embedding", "index": index, "embedding": vector}
 
 
-def ok(data: list[dict], tokens: int = 1000) -> httpx.Response:
-    usage = {"prompt_tokens": tokens, "total_tokens": tokens}
+def build_openai_response(items: list[dict]) -> httpx.Response:
     return httpx.Response(
-        200, json={"object": "list", "model": MODEL, "data": data, "usage": usage}
+        200,
+        json={
+            "object": "list",
+            "model": MODEL,
+            "data": items,
+            "usage": {"prompt_tokens": 1000, "total_tokens": 1000},
+        },
     )
 
 
-def item(index: int, first: float, dim: int = EMBEDDING_DIM) -> dict:
-    return {"object": "embedding", "index": index, "embedding": vector(first, dim)}
-
-
-def use(handler, timeout: float = 5.0) -> list[list[str]]:
+def use_openai_handler(
+    handler: OpenAiHandler, timeout_seconds: float = 5.0
+) -> list[list[str]]:
     """OpenAI 응답을 handler로 바꾼다. 보낸 글 목록을 돌려준다."""
-    sent: list[list[str]] = []
+    sent_texts: list[list[str]] = []
 
-    async def transport(request: httpx.Request) -> httpx.Response:
+    async def respond(request: httpx.Request) -> httpx.Response:
         texts = json.loads(request.content)["input"]
-        sent.append(texts)
-        res = handler(texts)
-        return await res if asyncio.iscoroutine(res) else res
+        sent_texts.append(texts)
+        response = handler(texts)
 
-    def build() -> EmbeddingService:
-        http = httpx.AsyncClient(transport=httpx.MockTransport(transport))
-        sdk = openai.AsyncOpenAI(api_key="k", max_retries=0, http_client=http)
-        return EmbeddingService(
-            OpenAiBatchEmbedder(sdk, MODEL), timeout_seconds=timeout, usd_per_mtok=0.13
+        return await response if asyncio.iscoroutine(response) else response
+
+    def build_service() -> EmbeddingService:
+        http_client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        openai_client = openai.AsyncOpenAI(
+            api_key="k", max_retries=0, http_client=http_client
         )
 
-    app.dependency_overrides[get_embedding_service] = build
-    return sent
+        return EmbeddingService(
+            OpenAiBatchEmbedder(openai_client, MODEL),
+            timeout_seconds=timeout_seconds,
+            usd_per_mtok=0.13,
+        )
+
+    app.dependency_overrides[get_embedding_service] = build_service
+
+    return sent_texts
 
 
-def post(client, body=BODY, headers=HEADERS):
+def post_embeddings(
+    client: TestClient, body: dict = BODY, headers: dict[str, str] = HEADERS
+) -> httpx.Response:
     return client.post(URL, json=body, headers=headers)
 
 
-def test_returns_vectors_by_ref(client):
-    # 제공사가 순서를 바꿔 줘도 index로 맞춘다
-    sent = use(lambda texts: ok([item(1, 0.5), item(0, 0.25)]))
-    res = post(client)
+def test_제공사가_순서를_바꿔_줘도_요청_순서대로_돌려줌(client: TestClient) -> None:
+    sent_texts = use_openai_handler(
+        lambda texts: build_openai_response(
+            [build_openai_item(1, 0.5), build_openai_item(0, 0.25)]
+        )
+    )
 
-    assert res.status_code == 200
-    body = res.json()
+    response = post_embeddings(client)
+
+    assert response.status_code == 200
+    body = response.json()
     assert set(body) == {"model", "dimension", "vectors", "aiCalls"}
     assert body["model"] == MODEL
     assert body["dimension"] == 3072
@@ -104,23 +128,41 @@ def test_returns_vectors_by_ref(client):
         ("7001", 0.25),
         ("7002", 0.5),
     ]
-    assert sent == [["첫 번째 조각", "두 번째 조각"]]
-    (call,) = body["aiCalls"]
-    assert call["callRef"] == "embedding:1"
-    assert call["purpose"] == "embedding"
-    assert call["promptVersion"] == "none"
-    assert call["inputTokens"] == 1000
-    assert call["costUsd"] == 0.00013
-    assert call["traceId"] == "trace-1"
+    assert sent_texts == [["첫 번째 조각", "두 번째 조각"]]
 
 
-def test_splits_large_request_and_keeps_order(client, monkeypatch):
-    monkeypatch.setattr(service, "MAX_BATCH_INPUTS", 2)
-    sent = use(lambda texts: ok([item(i, float(t)) for i, t in enumerate(texts)]))
+def test_호출_기록에_토큰_수와_비용을_남김(client: TestClient) -> None:
+    use_openai_handler(
+        lambda texts: build_openai_response(
+            [build_openai_item(0, 0.25), build_openai_item(1, 0.5)]
+        )
+    )
+
+    response = post_embeddings(client)
+
+    (ai_call,) = response.json()["aiCalls"]
+    assert ai_call["callRef"] == "embedding:1"
+    assert ai_call["purpose"] == "embedding"
+    assert ai_call["promptVersion"] == "none"
+    assert ai_call["inputTokens"] == 1000
+    assert ai_call["costUsd"] == 0.00013
+    assert ai_call["traceId"] == "trace-1"
+
+
+def test_개수_한도를_넘으면_나눠_보내고_순서를_지킴(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(embedding_service, "MAX_BATCH_INPUTS", 2)
+    sent_texts = use_openai_handler(
+        lambda texts: build_openai_response(
+            [build_openai_item(i, float(text)) for i, text in enumerate(texts)]
+        )
+    )
     inputs = [{"ref": f"r{n}", "text": str(n)} for n in range(5)]
-    body = post(client, {**BODY, "inputs": inputs}).json()
 
-    assert sent == [["0", "1"], ["2", "3"], ["4"]]
+    body = post_embeddings(client, {**BODY, "inputs": inputs}).json()
+
+    assert sent_texts == [["0", "1"], ["2", "3"], ["4"]]
     assert [(v["ref"], v["vector"][0]) for v in body["vectors"]] == [
         (f"r{n}", float(n)) for n in range(5)
     ]
@@ -131,47 +173,65 @@ def test_splits_large_request_and_keeps_order(client, monkeypatch):
     ]
 
 
-def test_split_by_bytes(monkeypatch):
-    monkeypatch.setattr(service, "MAX_BATCH_BYTES", 6)
+def test_바이트_한도를_넘으면_나눔(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(embedding_service, "MAX_BATCH_BYTES", 6)
     texts = ["가", "나", "다", "아주긴글"]  # 한글 한 글자 = 3바이트
-    inputs = [EmbeddingInput(ref=t, text=t) for t in texts]
-    batches = [[i.text for i in b] for b in service.split_batches(inputs)]
-    assert batches == [["가", "나"], ["다"], ["아주긴글"]]
+    inputs = [EmbeddingInput(ref=text, text=text) for text in texts]
+
+    batches = list(embedding_service.split_batches(inputs))
+
+    assert [[item.text for item in batch] for batch in batches] == [
+        ["가", "나"],
+        ["다"],
+        ["아주긴글"],
+    ]
 
 
-def test_one_failed_batch_fails_whole_request(client, monkeypatch):
-    monkeypatch.setattr(service, "MAX_BATCH_INPUTS", 1)
-    use(
-        lambda texts: (
-            ok([item(0, 1.0)])
-            if texts == ["첫 번째 조각"]
-            else httpx.Response(500, json={})
-        )
-    )
-    res = post(client)
-    assert res.status_code == 503
-    assert "vectors" not in res.json()
+def test_묶음_하나가_실패하면_요청_전체가_실패(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(embedding_service, "MAX_BATCH_INPUTS", 1)
+
+    def fail_second_batch(texts: list[str]) -> httpx.Response:
+        if texts == ["첫 번째 조각"]:
+            return build_openai_response([build_openai_item(0, 1.0)])
+
+        return httpx.Response(500, json={})
+
+    use_openai_handler(fail_second_batch)
+
+    response = post_embeddings(client)
+
+    assert response.status_code == 503
+    assert "vectors" not in response.json()
 
 
 @pytest.mark.parametrize(
-    "data",
+    "items",
     [
-        [],
-        [item(0, 1.0)],  # 하나 모자람
-        [item(0, 1.0), item(0, 1.0)],  # 번호 겹침
-        [item(0, 1.0), item(1, 1.0, dim=1536)],  # 차원 다름
+        pytest.param([], id="빈_목록"),
+        pytest.param([build_openai_item(0, 1.0)], id="하나_모자람"),
+        pytest.param(
+            [build_openai_item(0, 1.0), build_openai_item(0, 1.0)], id="번호_겹침"
+        ),
+        pytest.param(
+            [build_openai_item(0, 1.0), build_openai_item(1, 1.0, dimension=1536)],
+            id="차원_다름",
+        ),
     ],
 )
-def test_bad_output(client, data):
-    use(lambda texts: ok(data))
-    res = post(client)
-    assert res.status_code == 502
-    assert res.json()["businessCode"] == "AI_OUTPUT_INVALID"
-    assert res.json()["retryable"] is True
+def test_제공사_응답이_틀리면_502(client: TestClient, items: list[dict]) -> None:
+    use_openai_handler(lambda texts: build_openai_response(items))
+
+    response = post_embeddings(client)
+
+    assert response.status_code == 502
+    assert response.json()["businessCode"] == "AI_OUTPUT_INVALID"
+    assert response.json()["retryable"] is True
 
 
 @pytest.mark.parametrize(
-    ("status", "http_status", "code", "retryable"),
+    ("provider_status", "status_code", "business_code", "is_retryable"),
     [
         (429, 503, "AI_PROVIDER_LIMIT", True),
         (500, 503, "AI_UNAVAILABLE", True),
@@ -179,78 +239,122 @@ def test_bad_output(client, data):
         (400, 500, "INTERNAL", False),
     ],
 )
-def test_provider_errors_are_not_retried(client, status, http_status, code, retryable):
-    sent = use(lambda texts: httpx.Response(status, json={"error": {"message": "x"}}))
-    res = post(client)
-    assert res.status_code == http_status
-    assert res.json()["businessCode"] == code
-    assert res.json()["retryable"] is retryable
-    assert len(sent) == 1
+def test_제공사_오류는_재시도하지_않고_오류_코드로_바꿈(
+    client: TestClient,
+    provider_status: int,
+    status_code: int,
+    business_code: str,
+    is_retryable: bool,
+) -> None:
+    sent_texts = use_openai_handler(
+        lambda texts: httpx.Response(provider_status, json={"error": {"message": "x"}})
+    )
+
+    response = post_embeddings(client)
+
+    assert response.status_code == status_code
+    assert response.json()["businessCode"] == business_code
+    assert response.json()["retryable"] is is_retryable
+    assert len(sent_texts) == 1
 
 
-def test_total_timeout(client):
-    async def slow():
-        await asyncio.sleep(5)
+def test_전체_시간_제한을_넘으면_504(client: TestClient) -> None:
+    async def never_respond() -> httpx.Response:
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
 
-    use(lambda texts: slow(), timeout=0.05)
-    res = post(client)
-    assert res.status_code == 504
-    assert res.json()["businessCode"] == "AI_TIMEOUT"
+    use_openai_handler(lambda texts: never_respond(), timeout_seconds=0.05)
+
+    response = post_embeddings(client)
+
+    assert response.status_code == 504
+    assert response.json()["businessCode"] == "AI_TIMEOUT"
 
 
-def test_provider_timeout(client):
-    def timeout(texts):
+def test_제공사가_시간_안에_답하지_않으면_504(client: TestClient) -> None:
+    def raise_read_timeout(texts: list[str]) -> httpx.Response:
         raise httpx.ReadTimeout("x")
 
-    use(timeout)
-    assert post(client).json()["businessCode"] == "AI_TIMEOUT"
+    use_openai_handler(raise_read_timeout)
+
+    response = post_embeddings(client)
+
+    assert response.status_code == 504
+    assert response.json()["businessCode"] == "AI_TIMEOUT"
 
 
-@pytest.mark.parametrize("status", [200, 500])
-def test_log_has_metadata_but_no_text(client, caplog, status):
+@pytest.mark.parametrize(
+    ("provider_response", "logged_result"),
+    [
+        pytest.param(
+            build_openai_response(
+                [build_openai_item(0, 1.0), build_openai_item(1, 1.0)]
+            ),
+            "success",
+            id="성공",
+        ),
+        pytest.param(httpx.Response(500, json={}), "AI_UNAVAILABLE", id="실패"),
+    ],
+)
+def test_로그에_글과_토큰을_남기지_않음(
+    client: TestClient,
+    caplog: pytest.LogCaptureFixture,
+    provider_response: httpx.Response,
+    logged_result: str,
+) -> None:
     caplog.set_level(logging.INFO)
-    use(
-        lambda texts: (
-            ok([item(0, 1.0), item(1, 1.0)])
-            if status == 200
-            else httpx.Response(500, json={})
-        )
-    )
-    post(client)
+    use_openai_handler(lambda texts: provider_response)
+
+    post_embeddings(client)
+
     assert '"ref": "7001", "chars": 7, "sha256"' in caplog.text
-    assert ("success" if status == 200 else "AI_UNAVAILABLE") in caplog.text
+    assert logged_result in caplog.text
     assert "번째 조각" not in caplog.text
     assert "scope-secret" not in caplog.text
 
 
-def test_fake_ai_works_without_key(client, monkeypatch):
+def test_가짜_모드는_키가_없어도_200(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("FAKE_AI", "true")
     get_settings.cache_clear()
-    res = post(client)
-    assert res.status_code == 200
-    assert res.json()["model"] == "fake-embedding"
-    assert [len(v["vector"]) for v in res.json()["vectors"]] == [3072, 3072]
+
+    response = post_embeddings(client)
+
+    assert response.status_code == 200
+    assert response.json()["model"] == "fake-embedding"
+    assert [len(v["vector"]) for v in response.json()["vectors"]] == [3072, 3072]
 
 
-def test_no_key_is_unconfigured_but_body_is_checked_first(client):
-    res = post(client)
-    assert res.status_code == 503
-    assert res.json()["businessCode"] == "AI_PROVIDER_UNCONFIGURED"
-    assert post(client, {**BODY, "inputs": []}).status_code == 422
+def test_키가_없으면_503(client: TestClient) -> None:
+    response = post_embeddings(client)
+
+    assert response.status_code == 503
+    assert response.json()["businessCode"] == "AI_PROVIDER_UNCONFIGURED"
+
+
+def test_키가_없어도_본문이_틀리면_422(client: TestClient) -> None:
+    response = post_embeddings(client, {**BODY, "inputs": []})
+
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize(
-    ("header", "code"),
+    ("missing_header", "business_code"),
     [
         ("Authorization", "SERVICE_UNAUTHORIZED"),
         ("X-Run-Scope", "RUN_SCOPE_INVALID"),
     ],
 )
-def test_auth(client, header, code):
-    headers = {k: v for k, v in HEADERS.items() if k != header}
-    res = post(client, headers=headers)
-    assert res.status_code == 401
-    assert res.json()["businessCode"] == code
+def test_인증_헤더가_없으면_401(
+    client: TestClient, missing_header: str, business_code: str
+) -> None:
+    headers = {k: v for k, v in HEADERS.items() if k != missing_header}
+
+    response = post_embeddings(client, headers=headers)
+
+    assert response.status_code == 401
+    assert response.json()["businessCode"] == business_code
 
 
 @pytest.mark.parametrize(
@@ -271,14 +375,20 @@ def test_auth(client, header, code):
         ({"extra": 1}, "extra", "extra_forbidden"),
     ],
 )
-def test_invalid_body(client, change, field, reason):
-    res = post(client, {**BODY, **change})
-    assert res.status_code == 422
-    assert res.json()["businessCode"] == "INVALID_REQUEST"
-    assert res.json()["errors"] == [{"field": field, "reason": reason}]
+def test_요청_본문이_틀리면_422(
+    client: TestClient, change: dict, field: str, reason: str
+) -> None:
+    response = post_embeddings(client, {**BODY, **change})
+
+    assert response.status_code == 422
+    assert response.json()["businessCode"] == "INVALID_REQUEST"
+    assert response.json()["errors"] == [{"field": field, "reason": reason}]
 
 
-def test_missing_scope(client):
-    res = post(client, {k: v for k, v in BODY.items() if k != "scope"})
-    assert res.status_code == 422
-    assert res.json()["businessCode"] == "GRAPH_SCOPE_REQUIRED"
+def test_회사와_건_범위가_없으면_422(client: TestClient) -> None:
+    body = {k: v for k, v in BODY.items() if k != "scope"}
+
+    response = post_embeddings(client, body)
+
+    assert response.status_code == 422
+    assert response.json()["businessCode"] == "GRAPH_SCOPE_REQUIRED"
