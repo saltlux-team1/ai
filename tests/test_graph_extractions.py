@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 import time
 from types import SimpleNamespace
@@ -198,3 +199,26 @@ def test_model_cannot_return_unprovided_sources_or_values(monkeypatch, sources, 
     response = _call(_request())
     assert response.status_code == 502
     assert response.json()["businessCode"] == "AI_OUTPUT_INVALID"
+
+
+def test_추출_전체_시간을_넘기면_504(monkeypatch: pytest.MonkeyPatch) -> None:
+    _stub_model(monkeypatch, sources=["7002"])
+
+    def expire_immediately(timeout_seconds: float) -> asyncio.Timeout:
+        assert timeout_seconds == 115
+        return asyncio.timeout(0)
+
+    async def wait_for_model(_messages: object) -> None:
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(
+        graph_extraction, "asyncio", SimpleNamespace(timeout=expire_immediately)
+    )
+    monkeypatch.setattr(
+        graph_extraction, "_model", lambda: SimpleNamespace(ainvoke=wait_for_model)
+    )
+
+    response = _call(_request())
+
+    assert response.status_code == 504
+    assert response.json()["businessCode"] == "AI_TIMEOUT"
