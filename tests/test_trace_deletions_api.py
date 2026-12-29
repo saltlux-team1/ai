@@ -3,13 +3,13 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.dependencies import get_trace_deleter
 from app.core.config import get_settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.main import app
 from app.services.trace_deletion_service import (
     LangSmithTraceDeleter,
     TracedRun,
-    get_trace_deleter,
 )
 from tests.test_trace_deletion_service import MINE, FakeStore
 

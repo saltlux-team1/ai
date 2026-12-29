@@ -4,9 +4,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from app.api.dependencies import get_trace_deleter
 from app.core.security import InternalCall, require_backend_call
 from app.schemas.trace_deletion import TraceDeletionRequest, TraceDeletionResponse
-from app.services.trace_deletion_service import TraceDeleter, get_trace_deleter
+from app.services.trace_deletion_service import TraceDeleter
 
 router = APIRouter(tags=["건 종료"])
 

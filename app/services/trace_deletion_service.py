@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.common import Scope
@@ -182,16 +182,3 @@ class LangSmithTraceStore:
                 },
             )
         )
-
-
-_store: LangSmithTraceStore | None = None
-
-
-def get_trace_deleter() -> TraceDeleter:
-    settings = get_settings()
-    if settings.langsmith_api_key is None and settings.fake_ai:
-        return FakeTraceDeleter()
-    global _store
-    if _store is None:  # 클라이언트·프로젝트 ID 를 재사용한다
-        _store = LangSmithTraceStore(settings)
-    return LangSmithTraceDeleter(_store, settings.langsmith_timeout_seconds)
