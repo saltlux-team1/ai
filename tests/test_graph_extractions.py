@@ -9,8 +9,8 @@ from langchain_core.messages import AIMessage
 
 from app.core.config import get_settings
 from app.main import app
-from app.services import graph_extraction
-from app.services.graph_extraction import ModelExtraction, ModelFact, ModelMetadata
+from app.services import graph_extraction_service as graph_extraction
+from app.services.graph_extraction_service import ModelExtraction, ModelFact, ModelMetadata
 
 SECRET = b"graph-extraction-test-key"
 

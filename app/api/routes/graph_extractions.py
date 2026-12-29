@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall, require_backend_call
 from app.schemas.graph_extraction import GraphExtractionRequest, GraphExtractionResponse
-from app.services.graph_extraction import extract_graph
+from app.services.graph_extraction_service import extract_graph
 
 router = APIRouter()
 
