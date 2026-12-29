@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 
 from app.core.security import InternalCall, require_backend_call
 from app.schemas.eval_grading import GradeRequest, GradeResponse
-from app.services.eval_grading import Grader, get_grader
+from app.services.eval_grading_service import Grader, get_grader
 
 router = APIRouter(tags=["평가"])
 

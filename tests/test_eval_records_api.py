@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
 from app.main import app
-from app.services.eval_record import LangSmithRecorder, get_recorder
+from app.services.eval_record_service import LangSmithRecorder, get_recorder
 from tests.test_eval_record_service import BODY, RECORD_ID, FakeStore
 
 URL = "/internal/v1/eval-records"

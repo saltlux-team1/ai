@@ -9,7 +9,7 @@ import pytest
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.eval_record import RecordRequest
-from app.services.eval_record import (
+from app.services.eval_record_service import (
     ExistingRecord,
     LangSmithRecorder,
     _to_langsmith_error,
