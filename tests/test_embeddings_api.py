@@ -10,11 +10,12 @@ import openai
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.dependencies import get_embedding_service
 from app.core.config import get_settings
 from app.main import app
 from app.schemas.embedding import EmbeddingInput
 from app.services import embedding_service
-from app.services.embedding_service import EmbeddingService, get_embedding_service
+from app.services.embedding_service import EmbeddingService
 from app.shared.embedding import EMBEDDING_DIM, OpenAiBatchEmbedder
 
 URL = "/internal/v1/embeddings"
