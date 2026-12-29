@@ -10,11 +10,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Iterator
-from functools import cache
 
-import openai
-
-from app.core.config import get_settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.common import AiCall
@@ -29,8 +25,6 @@ from app.shared.embedding import (
     EMBEDDING_DIM,
     BatchEmbedder,
     EmbeddingBatchResult,
-    FakeEmbedder,
-    OpenAiBatchEmbedder,
 )
 
 logger = logging.getLogger(__name__)
@@ -210,31 +204,3 @@ def _log_call(
         ],
     }
     logger.info("임베딩 호출 %s", json.dumps(entry, ensure_ascii=False))
-
-
-@cache
-def _get_openai_embedder() -> OpenAiBatchEmbedder:
-    """프로세스에서 한 번만 만들어 연결을 다시 쓴다."""
-    settings = get_settings()
-    client = openai.AsyncOpenAI(
-        api_key=settings.openai_api_key.get_secret_value(),
-        # 전체 시간 제한은 서비스가 맡는다. 재시도는 Spring이 한다
-        timeout=settings.embedding_timeout_seconds,
-        max_retries=0,
-    )
-
-    return OpenAiBatchEmbedder(client, settings.embedding_model)
-
-
-def get_embedding_service() -> EmbeddingService:
-    settings = get_settings()
-    if settings.fake_ai:
-        return EmbeddingService(
-            FakeEmbedder(), timeout_seconds=settings.embedding_timeout_seconds
-        )
-
-    return EmbeddingService(
-        _get_openai_embedder() if settings.openai_api_key else None,
-        timeout_seconds=settings.embedding_timeout_seconds,
-        usd_per_mtok=settings.openai_embedding_usd_per_mtok,
-    )
