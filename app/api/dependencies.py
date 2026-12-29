@@ -13,6 +13,7 @@ from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from app.agents.betabot.context import BetaDeps, BetaSettings
 from app.agents.betabot.fakes import FakeBetaModel
 from app.agents.betabot.llm import ChatBetaModel, Pricing
+from app.agents.eval_grading.llm import JsonChat
 from app.core.config import Settings, get_settings
 from app.services.embedding_service import EmbeddingService
 from app.services.eval_grading_service import FakeGrader, Grader, LlmGrader
@@ -28,7 +29,6 @@ from app.shared.embedding import (
     OpenAiBatchEmbedder,
 )
 from app.shared.evidence_client import FakeEvidenceClient, HttpEvidenceClient
-from app.shared.llm import JsonChat
 from app.shared.reranker import FakeReranker, PassthroughReranker
 
 # ====================================

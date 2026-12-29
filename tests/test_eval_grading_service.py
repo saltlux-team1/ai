@@ -7,12 +7,12 @@ import httpx
 import openai
 import pytest
 
+from app.agents.eval_grading.llm import JsonReply, to_ai_error
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.common import AiCall
 from app.schemas.eval_grading import FactKind, GradeRequest, Verdict
 from app.services.eval_grading_service import FakeGrader, LlmGrader, user_prompt
-from app.shared.llm import JsonReply, to_ai_error
 
 CALL = InternalCall(run_scope="scope", trace_id="trace-1")
 

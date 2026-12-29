@@ -10,6 +10,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.agents.eval_grading.llm import JsonChat, JsonReply
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.common import AiCall
@@ -20,7 +21,6 @@ from app.schemas.eval_grading import (
     GradeResponse,
     Verdict,
 )
-from app.shared.llm import JsonChat, JsonReply
 
 logger = logging.getLogger(__name__)
 
