@@ -64,6 +64,15 @@ class WrittenItem:
     content: str
 
 
+@dataclass(frozen=True)
+class Pricing:
+    """1M 토큰당 USD. 모르면 0이고 costUsd도 0이 된다."""
+
+    input: float = 0.0
+    cached_input: float = 0.0
+    output: float = 0.0
+
+
 class FollowupAction(StrEnum):
     FILL = "fill"
     ASK = "ask"

@@ -5,8 +5,8 @@
 
 from app.agents.alphabot.context import MAX_CONCURRENT_TASKS, AlphaContext, AlphaDeps
 from app.agents.alphabot.draft_graph import draft_graph
-from app.agents.alphabot.models import DraftAnswer, Task, TaskMode
-from app.agents.alphabot.state import create_draft_state
+from app.agents.alphabot.models import Task, TaskMode
+from app.agents.alphabot.state import DraftState, create_draft_state
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.drafts import DraftAnswerResponse, DraftRequest, DraftResponse
@@ -33,7 +33,7 @@ async def write_drafts(
     except ValueError as e:
         raise AiServerError(ErrorCode.AI_OUTPUT_INVALID, detail=str(e)) from e
 
-    return _to_response(context.conversation_id, final["answers"])
+    return _to_response(context.conversation_id, final)
 
 
 def _build_context(
@@ -48,6 +48,7 @@ def _build_context(
         # Spring이 X-Run-Scope에 서명한 실행 ID와 같아야 한다. 다르면 IAPI-012가 거절한다
         conversation_id=f"run-draft-{handover_id}-{call.trace_id}",
         trace_id=call.trace_id,
+        purpose="draft",
         run_scope=call.run_scope,
     )
 
@@ -65,7 +66,7 @@ def to_tasks(request: DraftRequest) -> list[Task]:
     ]
 
 
-def _to_response(conversation_id: str, answers: list[DraftAnswer]) -> DraftResponse:
+def _to_response(conversation_id: str, final: DraftState) -> DraftResponse:
     return DraftResponse(
         conversation_id=conversation_id,
         answers=[
@@ -74,9 +75,8 @@ def _to_response(conversation_id: str, answers: list[DraftAnswer]) -> DraftRespo
                 content=answer.content,
                 source_chunk_ids=answer.source_chunk_ids,
             )
-            for answer in answers
+            for answer in final["answers"]
         ],
-        # TODO(suyoungbang): AI 호출과 도구 호출 기록 담기
-        ai_calls=[],
-        tool_calls=[],
+        ai_calls=final["ai_calls"],
+        tool_calls=final["tool_calls"],
     )

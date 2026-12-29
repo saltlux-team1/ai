@@ -13,9 +13,11 @@ from app.agents.alphabot.llm import ToolChoice
 from app.agents.alphabot.models import EvidenceCandidate, ShownEvidence
 from app.agents.alphabot.prompts.messages import (
     ANSWER_CORRECTION,
+    ANSWER_VERSION,
     build_answer_messages,
     to_evidence_tag,
 )
+from app.agents.alphabot.records import CallRecorder, to_tool_call
 from app.agents.alphabot.state import QuestionState
 from app.agents.alphabot.validators import (
     MAX_SEARCHES,
@@ -24,6 +26,7 @@ from app.agents.alphabot.validators import (
     to_draft_answer,
     validate_search_request,
 )
+from app.shared.ai_calls import now
 from app.shared.evidence_client import EvidenceQuery
 
 MAX_CANDIDATES = 5  # 검색 한 번에 모델에 보여 줄 근거 수
@@ -42,12 +45,16 @@ async def answer_question(
 ) -> dict[str, Any]:
     """검색을 요청하거나 최종 답을 낸다."""
     search_count = state["search_count"]
-    message = await runtime.context.deps.model.answer(
-        state["messages"], tool_choice=pick_tool_choice(search_count)
+    recorder = _create_recorder(state, runtime.context)
+    message = await recorder.run(
+        runtime.context.deps.model.answer(
+            state["messages"], tool_choice=pick_tool_choice(search_count)
+        ),
+        ANSWER_VERSION,
     )
     validate_search_request(message, search_count)
 
-    return {"messages": [message]}
+    return {"messages": [message], "ai_calls": recorder.ai_calls}
 
 
 async def find_evidence(
@@ -64,16 +71,25 @@ async def find_evidence(
         query_vector=PLACEHOLDER_VECTOR,
         limit=MAX_CANDIDATES,
     )
+    called_at = now()
     candidates = await context.deps.evidence.search(
         query, run_scope=context.run_scope, trace_id=context.trace_id
     )
 
     refs, content = number_evidence(state["refs"], candidates[:MAX_CANDIDATES])
+    tool_call = to_tool_call(
+        candidates,
+        context,
+        call_ref=state["ai_calls"][-1].call_ref,
+        limit=MAX_CANDIDATES,
+        called_at=called_at,
+    )
 
     return {
         "messages": [ToolMessage(content, tool_call_id=request.tool_calls[0]["id"])],
         "refs": refs,
         "search_count": state["search_count"] + 1,
+        "tool_calls": [tool_call],
     }
 
 
@@ -82,13 +98,17 @@ async def validate_answer(
 ) -> dict[str, Any]:
     """최종 답을 읽고 출처를 검사한다. 형식이 틀리면 한 번만 다시 요청한다."""
     messages = state["messages"]
+    recorder = _create_recorder(state, runtime.context)
     added = []
     try:
         output = parse_answer(messages[-1])
     except ValueError:
         correction = HumanMessage(ANSWER_CORRECTION)
-        retried = await runtime.context.deps.model.answer(
-            [*messages, correction], tool_choice=ToolChoice.NONE
+        retried = await recorder.run(
+            runtime.context.deps.model.answer(
+                [*messages, correction], tool_choice=ToolChoice.NONE
+            ),
+            ANSWER_VERSION,
         )
         if retried.tool_calls:
             raise ValueError("형식 재시도에서 검색 도구를 요청했습니다") from None
@@ -99,6 +119,7 @@ async def validate_answer(
         "messages": added,
         "output": output,
         "result": to_draft_answer(state["task"], state["refs"], output),
+        "ai_calls": recorder.ai_calls,
     }
 
 
@@ -127,3 +148,9 @@ def number_evidence(
         tags.append(to_evidence_tag(aliases[shown], candidate))
 
     return numbered, "\n".join(tags) if tags else "근거 없음"
+
+
+def _create_recorder(state: QuestionState, context: AlphaContext) -> CallRecorder:
+    return CallRecorder(
+        context, owner=state["task"].task_id, previous_count=len(state["ai_calls"])
+    )

@@ -29,7 +29,11 @@ async def write_answer(
         create_question_state(work["task"]), context=runtime.context
     )
 
-    return {"results": [final["result"]]}
+    return {
+        "results": [final["result"]],
+        "ai_calls": final["ai_calls"],
+        "tool_calls": final["tool_calls"],
+    }
 
 
 async def collect_answers(state: DraftState) -> dict[str, Any]:

@@ -114,8 +114,14 @@ def test_근거가_없는_빈_항목은_질문_필드만_돌려줌():
             "question": "거래처 단가에 대해 알려 주시겠어요?",
         }
     ]
-    assert body["aiCalls"] == []
-    assert body["toolCalls"] == []
+    calls = [(call["callRef"], call["promptVersion"]) for call in body["aiCalls"]]
+    assert calls == [
+        ("9003-c1", "answer-1"),
+        ("9003-c2", "answer-1"),
+        ("9003-c3", "question-1"),
+    ]
+    assert {call["purpose"] for call in body["aiCalls"]} == {"followup"}
+    assert [call["callRef"] for call in body["toolCalls"]] == ["9003-c1"]
 
 
 def test_반려면_빈_항목이_없어도_관련된_작성_항목을_질문함():
