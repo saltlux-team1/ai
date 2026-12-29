@@ -16,7 +16,6 @@ SDK 의 일괄 전송은 실패해도 예외 없이 로그만 남기므로, 만�
 
 import asyncio
 import logging
-from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
@@ -26,6 +25,7 @@ from app.core.config import Settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.eval_record import RecordItem, RecordRequest, RecordResponse
+from app.shared.langsmith_errors import langsmith_guard, to_langsmith_error
 
 logger = logging.getLogger(__name__)
 
@@ -219,34 +219,6 @@ class FakeRecorder:
 # ── LangSmith SDK 연결 ────────────────────────────────────────────────
 
 
-def _to_langsmith_error(e: Exception) -> AiServerError:
-    """LangSmith SDK 예외 → 명세 오류 코드. 상세 내용은 로그(detail)에만 남긴다."""
-    import httpx
-    import requests
-    from langsmith import _exceptions as api_errors
-    from langsmith import utils as ls_utils
-
-    detail = f"{type(e).__name__}: {e}"
-    timeouts = (
-        api_errors.APITimeoutError,
-        ls_utils.LangSmithRequestTimeout,
-        httpx.TimeoutException,
-        requests.Timeout,
-    )
-    if isinstance(e, timeouts):
-        return AiServerError(ErrorCode.LANGSMITH_TIMEOUT, detail)
-    return AiServerError(ErrorCode.LANGSMITH_UNAVAILABLE, detail)
-
-
-async def _guard[T](work: Awaitable[T]) -> T:
-    try:
-        return await work
-    except AiServerError:
-        raise
-    except Exception as e:  # SDK 가 던지는 모든 예외를 명세 코드로 바꾼다
-        raise _to_langsmith_error(e) from e
-
-
 class LangSmithStore:
     """langsmith SDK 로 런을 찾고 만든다. 프로젝트는 처음 쓸 때 한 번 찾거나 만든다."""
 
@@ -272,7 +244,7 @@ class LangSmithStore:
         """(runs, sessions) 리소스. 처음 꺼낼 때 SDK 가 서버 버전(GET /info)을 동기로 읽으므로
         이벤트 루프를 막지 않게 스레드에서 한 번만 꺼낸다."""
         if self._resources is None:
-            self._resources = await _guard(
+            self._resources = await langsmith_guard(
                 asyncio.to_thread(lambda: (self._client.runs, self._client.sessions))
             )
         return self._resources
@@ -280,7 +252,7 @@ class LangSmithStore:
     async def _pid(self) -> str:
         if self._project_id is None:
             _, sessions = await self._api()
-            project = await _guard(
+            project = await langsmith_guard(
                 sessions.create_v2(type="PROJECT", name=self._project, upsert=True)
             )
             self._project_id = str(project.id)
@@ -298,18 +270,20 @@ class LangSmithStore:
         except api_errors.NotFoundError:
             return None
         except Exception as e:
-            raise _to_langsmith_error(e) from e
+            raise to_langsmith_error(e) from e
         metadata = getattr(run, "metadata", None) or {}
         return ExistingRecord(metadata=dict(metadata), url=await self.url(record_id))
 
     async def create(self, runs: list[dict[str, Any]]) -> None:
         # 보내기 실패는 SDK 가 로그만 남긴다. 들어갔는지는 부르는 쪽이 find 로 확인한다
-        await _guard(asyncio.to_thread(self._client.batch_ingest_runs, create=runs))
+        await langsmith_guard(
+            asyncio.to_thread(self._client.batch_ingest_runs, create=runs)
+        )
 
     async def url(self, record_id: UUID) -> str:
         pid = await self._pid()
         runs, _ = await self._api()
-        res = await _guard(
+        res = await langsmith_guard(
             runs.get_url(str(record_id), project_id=pid, trace_id=str(record_id))
         )
         if not res.url:

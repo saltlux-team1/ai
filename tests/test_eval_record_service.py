@@ -12,10 +12,10 @@ from app.schemas.eval_record import RecordRequest
 from app.services.eval_record_service import (
     ExistingRecord,
     LangSmithRecorder,
-    _to_langsmith_error,
     build_runs,
     item_run_id,
 )
+from app.shared.langsmith_errors import to_langsmith_error
 
 RECORD_ID = UUID("0f8b2c1e-4a8e-4c1f-9d55-2b6f8e1a7c30")
 CALL = InternalCall(run_scope="scope", trace_id="trace-1")
@@ -202,14 +202,14 @@ def test_sdk_errors_map_to_spec_codes():
     from langsmith import utils as ls_utils
 
     assert (
-        _to_langsmith_error(httpx.ReadTimeout("slow")).code
+        to_langsmith_error(httpx.ReadTimeout("slow")).code
         is ErrorCode.LANGSMITH_TIMEOUT
     )
     assert (
-        _to_langsmith_error(ls_utils.LangSmithConnectionError("down")).code
+        to_langsmith_error(ls_utils.LangSmithConnectionError("down")).code
         is ErrorCode.LANGSMITH_UNAVAILABLE
     )
     assert (
-        _to_langsmith_error(ls_utils.LangSmithAuthError("key")).code
+        to_langsmith_error(ls_utils.LangSmithAuthError("key")).code
         is ErrorCode.LANGSMITH_UNAVAILABLE
     )
