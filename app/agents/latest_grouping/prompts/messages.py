@@ -9,7 +9,7 @@ from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from app.agents.latest_grouping.models import NumberedValue
 
 # 지시문 파일 이름이자 aiCalls의 promptVersion. 지시문을 바꾸면 함께 올린다
-GROUPING_VERSION = "latest-group-1"
+GROUPING_VERSION = "latest-group-2"
 
 
 def _read_prompt(version: str) -> str:

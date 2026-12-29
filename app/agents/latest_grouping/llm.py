@@ -8,6 +8,7 @@ from typing import Any, Protocol
 import openai
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.runnables import Runnable
 from pydantic import ValidationError
 
 from app.agents.latest_grouping.models import (
@@ -15,9 +16,12 @@ from app.agents.latest_grouping.models import (
     LlmUsage,
     NumberedValue,
     Pricing,
-    ValueGroup,
 )
-from app.agents.latest_grouping.outputs import GroupingOutput
+from app.agents.latest_grouping.outputs import (
+    GroupingOutput,
+    create_output_type,
+    to_value_groups,
+)
 from app.agents.latest_grouping.prompts.messages import build_grouping_messages
 from app.core.exceptions import AiServerError, ErrorCode
 from app.shared.retry import to_ai_error
@@ -38,31 +42,33 @@ class ChatValueGrouper:
     def __init__(
         self, llm: BaseChatModel, *, model_name: str, pricing: Pricing
     ) -> None:
+        self._llm = llm
         self._model_name = model_name
         self._pricing = pricing
-        # 원본 메시지에 토큰 수와 끝난 이유가 있어 include_raw로 함께 받는다
-        self._llm = llm.with_structured_output(
-            GroupingOutput, method="json_schema", strict=True, include_raw=True
-        )
 
     async def group(self, values: list[NumberedValue]) -> GroupingResult:
-        result = await self._call_model(build_grouping_messages(values))
+        # 원본 메시지에 토큰 수와 끝난 이유가 있어 include_raw로 함께 받는다
+        chain = self._llm.with_structured_output(
+            create_output_type([value.ref for value in values]),
+            method="json_schema",
+            strict=True,
+            include_raw=True,
+        )
+        result = await self._call_model(chain, build_grouping_messages(values))
         output = result["parsed"]
         if not isinstance(output, GroupingOutput):
             raise AiServerError(ErrorCode.AI_OUTPUT_INVALID, detail="구조화 출력")
 
         return GroupingResult(
-            groups=[
-                ValueGroup(group.label.strip(), group.subject.strip(), group.refs)
-                for group in output.groups
-            ],
-            usage=self._to_usage(result["raw"]),
+            groups=to_value_groups(output), usage=self._to_usage(result["raw"])
         )
 
-    async def _call_model(self, messages: list[BaseMessage]) -> dict[str, Any]:
+    async def _call_model(
+        self, chain: Runnable, messages: list[BaseMessage]
+    ) -> dict[str, Any]:
         # Spring 작업(JOB-04)이 다시 부르므로 여기서는 재시도하지 않는다
         try:
-            return await self._llm.ainvoke(messages)
+            return await chain.ainvoke(messages)
         except openai.APITimeoutError as e:
             raise AiServerError(ErrorCode.AI_TIMEOUT, detail=type(e).__name__) from e
         except (
