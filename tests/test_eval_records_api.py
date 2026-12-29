@@ -1,4 +1,4 @@
-"""IAPI-010 POST /internal/v1/eval-records API 테스트."""
+"""POST /internal/v1/eval-records API 테스트 (IAPI-010)."""
 
 import copy
 
@@ -42,7 +42,7 @@ def use(store: FakeStore):
     )
 
 
-def test_records_run(client):
+def test_실행을_기록하면_주소를_준다(client):
     store = FakeStore()
     use(store)
     res = client.post(URL, json=BODY, headers=HEADERS)
@@ -52,7 +52,7 @@ def test_records_run(client):
     assert len(store.created[0]) == 3  # 루트 + 결과 행 2개
 
 
-def test_same_record_id_twice_makes_one_record(client):
+def test_같은_recordId면_기록은_하나(client):
     store = FakeStore()
     use(store)
     first = client.post(URL, json=BODY, headers=HEADERS)
@@ -62,21 +62,21 @@ def test_same_record_id_twice_makes_one_record(client):
     assert len(store.created) == 1
 
 
-def test_other_run_with_same_record_id_is_conflict(client):
+def test_다른_실행의_recordId면_409(client):
     use(FakeStore(existing={"companyId": "1", "handoverId": "2", "runId": "60"}))
     res = client.post(URL, json=BODY, headers=HEADERS)
     assert res.status_code == 409
     assert res.json()["businessCode"] == "IDEMPOTENCY_CONFLICT"
 
 
-def test_no_langsmith_key_is_unavailable(client):
+def test_LangSmith_키가_없으면_503(client):
     res = client.post(URL, json=BODY, headers=HEADERS)
     assert res.status_code == 503
     assert res.json()["businessCode"] == "LANGSMITH_UNAVAILABLE"
     assert res.json()["retryable"] is True
 
 
-def test_fake_ai_without_key_returns_stable_url(client, monkeypatch):
+def test_가짜_모드면_키_없이_같은_주소(client, monkeypatch):
     monkeypatch.setenv("FAKE_AI", "true")
     get_settings.cache_clear()
     res = client.post(URL, json=BODY, headers=HEADERS)
@@ -84,7 +84,7 @@ def test_fake_ai_without_key_returns_stable_url(client, monkeypatch):
     assert res.json()["url"].endswith(str(RECORD_ID))
 
 
-def test_requires_service_token(client):
+def test_서비스_토큰이_틀리면_401(client):
     use(FakeStore())
     res = client.post(URL, json=BODY, headers=HEADERS | {"Authorization": "Bearer x"})
     assert res.status_code == 401
@@ -103,7 +103,7 @@ def test_requires_service_token(client):
         (("items", 0, "evidence", 0, "start_char"), -1),
     ],
 )
-def test_invalid_body(client, path, value):
+def test_본문이_틀리면_422(client, path, value):
     use(FakeStore())
     body = copy.deepcopy(BODY)
     target = body
@@ -115,7 +115,7 @@ def test_invalid_body(client, path, value):
     assert res.json()["businessCode"] == "INVALID_REQUEST"
 
 
-def test_missing_scope_is_scope_required(client):
+def test_범위가_없으면_GRAPH_SCOPE_REQUIRED(client):
     use(FakeStore())
     body = {k: v for k, v in BODY.items() if k != "scope"}
     res = client.post(URL, json=body, headers=HEADERS)

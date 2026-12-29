@@ -1,4 +1,4 @@
-"""IAPI-009 채점 서비스 단위 테스트 (LLM 은 가짜로 바꿔 끼운다)."""
+"""채점 서비스 단위 테스트 (LLM 은 가짜로 바꿔 끼운다) (IAPI-009)."""
 
 import asyncio
 from datetime import UTC, datetime
@@ -90,7 +90,7 @@ GOOD = {
 }
 
 
-def test_grades_facts_in_request_order():
+def test_판정을_요청한_사실_순서로_준다():
     res = grade(StubChat(GOOD))
 
     assert [(j.kind, j.fact, j.verdict) for j in res.fact_judgements] == [
@@ -104,7 +104,7 @@ def test_grades_facts_in_request_order():
     assert set(body) == {"factJudgements", "score", "aiCalls"}
 
 
-def test_prompt_numbers_required_then_optional_facts():
+def test_프롬프트에_필수_다음_부가_순서로_번호를_매긴다():
     req = request()
     prompt = build_user_prompt(req, to_grading_facts(req))
     assert '"index": 0, "kind": "required", "fact": "재무팀 김 대리"' in prompt
@@ -137,7 +137,7 @@ def test_prompt_numbers_required_then_optional_facts():
         {"judgements": GOOD["judgements"]},  # 점수 없음
     ],
 )
-def test_invalid_output_retries_then_fails(bad):
+def test_출력_형식이_계속_틀리면_재시도_뒤_AI_OUTPUT_INVALID(bad):
     chat = StubChat(bad, bad)
     with pytest.raises(AiServerError) as e:
         grade(chat)
@@ -145,7 +145,7 @@ def test_invalid_output_retries_then_fails(bad):
     assert chat.refs == ["eval-grading:9001:1", "eval-grading:9001:2"]
 
 
-def test_invalid_then_valid_keeps_both_calls():
+def test_재시도로_성공하면_두_호출을_모두_남긴다():
     res = grade(StubChat({"judgements": [], "score": 3}, GOOD))
     assert res.score == 3
     assert [(c.call_ref, c.result) for c in res.ai_calls] == [
@@ -154,13 +154,13 @@ def test_invalid_then_valid_keeps_both_calls():
     ]
 
 
-def test_retryable_provider_error_retries_once():
+def test_일시적_오류면_한_번_더_부른다():
     chat = StubChat(AiServerError(ErrorCode.AI_TIMEOUT), GOOD)
     assert grade(chat).score == 3
     assert len(chat.refs) == 2
 
 
-def test_unconfigured_does_not_retry():
+def test_설정_오류면_재시도하지_않는다():
     chat = StubChat(AiServerError(ErrorCode.AI_PROVIDER_UNCONFIGURED), GOOD)
     with pytest.raises(AiServerError) as e:
         grade(chat)
@@ -187,11 +187,11 @@ def _status(cls, code):
         (_status(openai.BadRequestError, 400), ErrorCode.INTERNAL),
     ],
 )
-def test_openai_errors_map_to_spec_codes(error, code):
+def test_OpenAI_예외를_명세_오류_코드로_바꾼다(error, code):
     assert to_ai_error(error).code is code
 
 
-def test_fake_grader_uses_fact_text():
+def test_가짜_채점은_사실_글자로_판정한다():
     req = request(answer="재무팀 김 대리가 합니다.")
     res = asyncio.run(FakeGrader().grade(req, CALL))
     assert [j.verdict for j in res.fact_judgements] == [
