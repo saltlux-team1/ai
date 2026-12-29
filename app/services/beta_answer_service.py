@@ -7,11 +7,17 @@ import asyncio
 
 from app.agents.betabot.context import BetaContext, BetaDeps
 from app.agents.betabot.graph import beta_graph
+from app.agents.betabot.models import SearchRound
 from app.agents.betabot.state import BetaState
 from app.core.config import get_settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
-from app.schemas.beta_answer import BetaAnswerRequest, BetaAnswerResponse, HistoryTurn
+from app.schemas.beta_answer import (
+    BetaAnswerRequest,
+    BetaAnswerResponse,
+    HistoryTurn,
+    RetrievedEvidence,
+)
 
 
 async def answer_beta_question(
@@ -80,7 +86,28 @@ def _to_response(final: BetaState) -> BetaAnswerResponse:
         verdict=final["verdict"],
         answer=final["answer"],
         evidence=final["evidence"],
+        # 모름이어도 비우지 않는다. 못 찾은 것과 찾고도 답하지 못한 것을 평가가 구분한다
+        retrieved_evidence=_to_retrieved_evidence(final["rounds"]),
         conflicts=final["conflicts"],
         ai_calls=final["ai_calls"],
         tool_calls=final["tool_calls"],
     )
+
+
+def _to_retrieved_evidence(rounds: list[SearchRound]) -> list[RetrievedEvidence]:
+    """검색한 순서대로 잇고, 두 번 나온 근거는 먼저 나온 것만 남긴다."""
+    retrieved: dict[str, RetrievedEvidence] = {}
+    for candidate in (c for search_round in rounds for c in search_round.evidence):
+        # 위치가 없는 근거도 남긴다. 빼면 뒤 근거의 순위가 당겨진다
+        retrieved.setdefault(
+            candidate.ref_key,
+            RetrievedEvidence(
+                kind=candidate.evidence.kind,
+                id=candidate.evidence.id,
+                doc_id=candidate.doc_id,
+                start_char=candidate.start_char,
+                end_char=candidate.end_char,
+            ),
+        )
+
+    return list(retrieved.values())
