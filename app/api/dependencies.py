@@ -64,6 +64,7 @@ def get_backend_http() -> httpx.AsyncClient:
         base_url=s.backend_base_url, timeout=s.evidence_timeout_seconds
     )
 
+
 @cache
 def _get_openai_embedder() -> OpenAiBatchEmbedder:
     """프로세스에서 한 번만 만들어 연결을 다시 쓴다."""
@@ -90,6 +91,7 @@ def get_embedding_service() -> EmbeddingService:
         timeout_seconds=settings.embedding_timeout_seconds,
         usd_per_mtok=settings.openai_embedding_usd_per_mtok,
     )
+
 
 # ====================================
 # 베타봇
