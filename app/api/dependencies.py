@@ -20,6 +20,7 @@ from app.agents.betabot.fakes import FakeBetaModel
 from app.agents.betabot.llm import ChatBetaModel, Pricing
 from app.agents.eval_grading.fakes import FakeGrader
 from app.agents.eval_grading.llm import OpenAiJsonChat
+from app.agents.graph_extraction.llm import get_graph_extraction_model
 from app.core.config import Settings, get_settings
 from app.services.embedding_service import EmbeddingService
 from app.services.eval_grading_service import Grader, LlmGrader
@@ -29,6 +30,7 @@ from app.services.eval_record_service import (
     LangSmithStore,
     Recorder,
 )
+from app.services.graph_extraction_service import GraphExtractionService
 from app.services.trace_deletion_service import (
     FakeTraceDeleter,
     LangSmithTraceDeleter,
@@ -114,6 +116,10 @@ def get_embedding_service() -> EmbeddingService:
         timeout_seconds=settings.embedding_timeout_seconds,
         usd_per_mtok=settings.openai_embedding_usd_per_mtok,
     )
+
+
+def get_graph_extraction_service() -> GraphExtractionService:
+    return GraphExtractionService(get_settings(), get_graph_extraction_model)
 
 
 # ====================================
