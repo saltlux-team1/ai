@@ -62,11 +62,21 @@ class Conflict(CamelModel):
     evidence: list[EvidenceRef]
 
 
+class RetrievedEvidence(EvidenceRef):
+    """검색된 근거와 원본 자료에서의 위치. 평가가 검색 지표를 계산할 때 쓴다 (JOB-10)."""
+
+    # 승인본 항목은 원본 자료에서 자른 글이 아니라 위치가 없다
+    doc_id: str | None
+    start_char: int | None
+    end_char: int | None
+
+
 class BetaAnswerResponse(CamelModel):
     conversation_id: str
     verdict: Verdict
     answer: str | None  # 모름, 업무 밖이면 None
-    evidence: list[EvidenceRef]
+    evidence: list[EvidenceRef]  # 답에 쓴 근거
+    retrieved_evidence: list[RetrievedEvidence]  # 모델에 넘긴 근거 전체 (순위순)
     conflicts: list[Conflict]
     ai_calls: list[AiCall]
     tool_calls: list[ToolCall]

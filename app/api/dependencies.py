@@ -20,6 +20,7 @@ from app.agents.betabot.fakes import FakeBetaModel
 from app.agents.betabot.llm import ChatBetaModel, Pricing
 from app.agents.eval_grading.fakes import FakeGrader
 from app.agents.eval_grading.llm import OpenAiJsonChat
+from app.agents.graph_extraction.llm import get_graph_extraction_model
 from app.agents.latest_grouping.fakes import FakeValueGrouper
 from app.agents.latest_grouping.llm import ChatValueGrouper
 from app.agents.latest_grouping.models import Pricing as GroupingPricing
@@ -32,6 +33,7 @@ from app.services.eval_record_service import (
     LangSmithStore,
     Recorder,
 )
+from app.services.graph_extraction_service import GraphExtractionService
 from app.services.latest_grouping_service import LatestGroupingService
 from app.services.trace_deletion_service import (
     FakeTraceDeleter,
@@ -118,6 +120,10 @@ def get_embedding_service() -> EmbeddingService:
         timeout_seconds=settings.embedding_timeout_seconds,
         usd_per_mtok=settings.openai_embedding_usd_per_mtok,
     )
+
+
+def get_graph_extraction_service() -> GraphExtractionService:
+    return GraphExtractionService(get_settings(), get_graph_extraction_model)
 
 
 # ====================================

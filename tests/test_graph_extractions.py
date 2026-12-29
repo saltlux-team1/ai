@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 import time
 from types import SimpleNamespace
@@ -6,10 +7,15 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 
+from app.agents.graph_extraction.outputs import (
+    ModelExtraction,
+    ModelFact,
+    ModelMetadata,
+)
+from app.api import dependencies
 from app.core.config import get_settings
 from app.main import app
-from app.services import graph_extraction
-from app.services.graph_extraction import ModelExtraction, ModelFact, ModelMetadata
+from app.services import graph_extraction_service as graph_extraction
 
 SECRET = b"graph-extraction-test-key"
 
@@ -170,7 +176,9 @@ def _stub_model(monkeypatch, *, sources, value="1,200원"):
     monkeypatch.setenv("OPENAI_API_KEY", "model-double")
     get_settings.cache_clear()
     monkeypatch.setattr(
-        graph_extraction, "_model", lambda: SimpleNamespace(ainvoke=invoke)
+        dependencies,
+        "get_graph_extraction_model",
+        lambda: SimpleNamespace(ainvoke=invoke),
     )
 
 
@@ -198,3 +206,28 @@ def test_model_cannot_return_unprovided_sources_or_values(monkeypatch, sources, 
     response = _call(_request())
     assert response.status_code == 502
     assert response.json()["businessCode"] == "AI_OUTPUT_INVALID"
+
+
+def test_추출_전체_시간을_넘기면_504(monkeypatch: pytest.MonkeyPatch) -> None:
+    _stub_model(monkeypatch, sources=["7002"])
+
+    def expire_immediately(timeout_seconds: float) -> asyncio.Timeout:
+        assert timeout_seconds == 115
+        return asyncio.timeout(0)
+
+    async def wait_for_model(_messages: object) -> None:
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(
+        graph_extraction, "asyncio", SimpleNamespace(timeout=expire_immediately)
+    )
+    monkeypatch.setattr(
+        dependencies,
+        "get_graph_extraction_model",
+        lambda: SimpleNamespace(ainvoke=wait_for_model),
+    )
+
+    response = _call(_request())
+
+    assert response.status_code == 504
+    assert response.json()["businessCode"] == "AI_TIMEOUT"
