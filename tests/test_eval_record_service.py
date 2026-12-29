@@ -8,7 +8,7 @@ import pytest
 
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
-from app.schemas.eval_record import RecordRequest
+from app.schemas.eval_record import EvalRecordRequest
 from app.services.eval_record_service import (
     ExistingRecord,
     LangSmithRecorder,
@@ -80,8 +80,8 @@ BODY = {
 }
 
 
-def request(**changes) -> RecordRequest:
-    return RecordRequest.model_validate(BODY | changes)
+def request(**changes) -> EvalRecordRequest:
+    return EvalRecordRequest.model_validate(BODY | changes)
 
 
 class FakeStore:

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from app.agents.eval_grading.models import GradingFact
-from app.schemas.eval_grading import GradeRequest
+from app.schemas.eval_grading import EvalGradingRequest
 
 # 지시문 파일 이름이자 aiCalls의 promptVersion. 지시문을 바꾸면 함께 올린다
 PROMPT_VERSION = "eval-grading-v1"
@@ -15,7 +15,7 @@ _PROMPT_PATH = Path(__file__).parent / f"{PROMPT_VERSION}.system.md"
 SYSTEM_PROMPT = _PROMPT_PATH.read_text(encoding="utf-8").removesuffix("\n")
 
 
-def build_user_prompt(request: GradeRequest, facts: list[GradingFact]) -> str:
+def build_user_prompt(request: EvalGradingRequest, facts: list[GradingFact]) -> str:
     """질문, 답, 번호를 매긴 사실을 JSON으로 만든다. 모델은 이 번호로 판정을 돌려준다."""
     numbered_facts = [
         {"index": index, "kind": fact.kind.value, "fact": fact.text}

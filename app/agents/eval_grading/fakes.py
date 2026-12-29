@@ -3,10 +3,10 @@
 from app.agents.eval_grading.models import GradingFact, to_grading_facts
 from app.core.security import InternalCall
 from app.schemas.eval_grading import (
+    EvalGradingRequest,
+    EvalGradingResponse,
     FactJudgement,
     FactKind,
-    GradeRequest,
-    GradeResponse,
     Verdict,
 )
 
@@ -14,12 +14,14 @@ from app.schemas.eval_grading import (
 class FakeGrader:
     """사실 글자가 답에 있으면 맞음, 없으면 빠짐. 점수는 맞은 필수 사실 비율로 매긴다."""
 
-    async def grade(self, request: GradeRequest, call: InternalCall) -> GradeResponse:
+    async def grade(
+        self, request: EvalGradingRequest, call: InternalCall
+    ) -> EvalGradingResponse:
         judgements = [
             _judge(fact, request.answer) for fact in to_grading_facts(request)
         ]
 
-        return GradeResponse(
+        return EvalGradingResponse(
             fact_judgements=judgements, score=_calculate_score(judgements), ai_calls=[]
         )
 

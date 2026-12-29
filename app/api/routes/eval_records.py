@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.dependencies import get_recorder
 from app.core.security import InternalCall, require_backend_call
-from app.schemas.eval_record import RecordRequest, RecordResponse
+from app.schemas.eval_record import EvalRecordRequest, EvalRecordResponse
 from app.services.eval_record_service import Recorder
 
 router = APIRouter(tags=["평가"])
@@ -16,12 +16,12 @@ router = APIRouter(tags=["평가"])
     "/eval-records",
     operation_id="recordEvalRun",
     summary="LangSmith 평가 기록",
-    response_model=RecordResponse,
+    response_model=EvalRecordResponse,
     response_model_by_alias=True,
 )
 async def record_eval_run(
-    body: RecordRequest,
+    body: EvalRecordRequest,
     call: Annotated[InternalCall, Depends(require_backend_call)],
     recorder: Annotated[Recorder, Depends(get_recorder)],
-) -> RecordResponse:
+) -> EvalRecordResponse:
     return await recorder.record(body, call)

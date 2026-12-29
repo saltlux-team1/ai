@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.dependencies import get_grader
 from app.core.security import InternalCall, require_backend_call
-from app.schemas.eval_grading import GradeRequest, GradeResponse
+from app.schemas.eval_grading import EvalGradingRequest, EvalGradingResponse
 from app.services.eval_grading_service import Grader
 
 router = APIRouter(tags=["평가"])
@@ -16,12 +16,12 @@ router = APIRouter(tags=["평가"])
     "/eval-gradings",
     operation_id="gradeEvalAnswer",
     summary="평가 채점",
-    response_model=GradeResponse,
+    response_model=EvalGradingResponse,
     response_model_by_alias=True,
 )
 async def grade_eval_answer(
-    body: GradeRequest,
+    body: EvalGradingRequest,
     call: Annotated[InternalCall, Depends(require_backend_call)],
     grader: Annotated[Grader, Depends(get_grader)],
-) -> GradeResponse:
+) -> EvalGradingResponse:
     return await grader.grade(body, call)

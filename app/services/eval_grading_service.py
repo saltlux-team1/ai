@@ -26,7 +26,7 @@ from app.agents.eval_grading.prompts.messages import (
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.common import AiCall
-from app.schemas.eval_grading import GradeRequest, GradeResponse
+from app.schemas.eval_grading import EvalGradingRequest, EvalGradingResponse
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +35,8 @@ PURPOSE = "eval_grading"
 
 class Grader(Protocol):
     async def grade(
-        self, request: GradeRequest, call: InternalCall
-    ) -> GradeResponse: ...
+        self, request: EvalGradingRequest, call: InternalCall
+    ) -> EvalGradingResponse: ...
 
 
 class LlmGrader:
@@ -50,7 +50,9 @@ class LlmGrader:
         self._attempts = max(1, attempts)
         self._wait_seconds = wait_seconds
 
-    async def grade(self, request: GradeRequest, call: InternalCall) -> GradeResponse:
+    async def grade(
+        self, request: EvalGradingRequest, call: InternalCall
+    ) -> EvalGradingResponse:
         facts = to_grading_facts(request)
         user_prompt = build_user_prompt(request, facts)
         ai_calls: list[AiCall] = []
@@ -72,7 +74,7 @@ class LlmGrader:
                 await asyncio.sleep(self._wait_seconds)
                 continue
 
-            return GradeResponse(
+            return EvalGradingResponse(
                 fact_judgements=to_fact_judgements(output, facts),
                 score=output.score,
                 ai_calls=ai_calls,
@@ -81,7 +83,11 @@ class LlmGrader:
         raise AssertionError("unreachable")
 
     async def _ask(
-        self, user_prompt: str, request: GradeRequest, call: InternalCall, attempt: int
+        self,
+        user_prompt: str,
+        request: EvalGradingRequest,
+        call: InternalCall,
+        attempt: int,
     ) -> JsonReply:
         return await self._chat.ask(
             SYSTEM_PROMPT,

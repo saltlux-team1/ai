@@ -24,7 +24,7 @@ from uuid import UUID, uuid5
 from app.core.config import Settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
-from app.schemas.eval_record import RecordItem, RecordRequest, RecordResponse
+from app.schemas.eval_record import EvalRecordRequest, EvalRecordResponse, RecordItem
 from app.shared.langsmith_errors import langsmith_guard, to_langsmith_error
 
 logger = logging.getLogger(__name__)
@@ -50,7 +50,7 @@ class RecordStore(Protocol):
         ...
 
 
-def root_metadata(req: RecordRequest) -> dict[str, Any]:
+def root_metadata(req: EvalRecordRequest) -> dict[str, Any]:
     return {
         "kind": RUN_KIND,
         "companyId": req.scope.company_id,
@@ -62,7 +62,7 @@ def root_metadata(req: RecordRequest) -> dict[str, Any]:
     }
 
 
-def same_run(existing: dict[str, Any], req: RecordRequest) -> bool:
+def same_run(existing: dict[str, Any], req: EvalRecordRequest) -> bool:
     mine = root_metadata(req)
     return all(existing.get(k) == mine[k] for k in ("companyId", "handoverId", "runId"))
 
@@ -77,7 +77,9 @@ def _dotted(at: datetime, run_id: UUID) -> str:
     return at.astimezone(UTC).strftime("%Y%m%dT%H%M%S%fZ") + str(run_id)
 
 
-def build_runs(req: RecordRequest, project: str, now: datetime) -> list[dict[str, Any]]:
+def build_runs(
+    req: EvalRecordRequest, project: str, now: datetime
+) -> list[dict[str, Any]]:
     """요청 하나 → LangSmith 런 목록 (루트 먼저). 값은 받은 그대로 넣는다."""
     started = req.started_at
     root_id = req.record_id
@@ -151,8 +153,8 @@ def build_runs(req: RecordRequest, project: str, now: datetime) -> list[dict[str
 
 class Recorder(Protocol):
     async def record(
-        self, req: RecordRequest, call: InternalCall
-    ) -> RecordResponse: ...
+        self, req: EvalRecordRequest, call: InternalCall
+    ) -> EvalRecordResponse: ...
 
 
 class LangSmithRecorder:
@@ -171,7 +173,9 @@ class LangSmithRecorder:
         self._timeout = timeout_seconds
         self._poll = poll_seconds
 
-    async def record(self, req: RecordRequest, call: InternalCall) -> RecordResponse:
+    async def record(
+        self, req: EvalRecordRequest, call: InternalCall
+    ) -> EvalRecordResponse:
         try:
             return await asyncio.wait_for(self._record(req, call), self._timeout)
         except TimeoutError as e:
@@ -179,7 +183,9 @@ class LangSmithRecorder:
                 ErrorCode.LANGSMITH_TIMEOUT, f"{self._timeout}초 안에 끝나지 않음"
             ) from e
 
-    async def _record(self, req: RecordRequest, call: InternalCall) -> RecordResponse:
+    async def _record(
+        self, req: EvalRecordRequest, call: InternalCall
+    ) -> EvalRecordResponse:
         existing = await self._store.find(req.record_id)
         if existing is None:
             runs = build_runs(req, self._project, datetime.now(UTC))
@@ -198,7 +204,7 @@ class LangSmithRecorder:
                 ErrorCode.IDEMPOTENCY_CONFLICT,
                 f"recordId {req.record_id} 는 다른 실행의 기록",
             )
-        return RecordResponse(url=existing.url)
+        return EvalRecordResponse(url=existing.url)
 
     async def _wait_visible(self, record_id: UUID) -> ExistingRecord:
         """보낸 루트 런이 조회될 때까지 기다린다. 전체 시간 제한은 record() 가 건다."""
@@ -212,8 +218,12 @@ class LangSmithRecorder:
 class FakeRecorder:
     """FAKE_AI=true 이고 LangSmith 키가 없을 때. 기록하지 않고 같은 recordId 면 같은 주소를 준다."""
 
-    async def record(self, req: RecordRequest, call: InternalCall) -> RecordResponse:
-        return RecordResponse(url=f"http://localhost/fake-langsmith/{req.record_id}")
+    async def record(
+        self, req: EvalRecordRequest, call: InternalCall
+    ) -> EvalRecordResponse:
+        return EvalRecordResponse(
+            url=f"http://localhost/fake-langsmith/{req.record_id}"
+        )
 
 
 # ── LangSmith SDK 연결 ────────────────────────────────────────────────

@@ -14,13 +14,13 @@ from app.agents.eval_grading.prompts.messages import build_user_prompt
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.common import AiCall
-from app.schemas.eval_grading import FactKind, GradeRequest, Verdict
+from app.schemas.eval_grading import EvalGradingRequest, FactKind, Verdict
 from app.services.eval_grading_service import LlmGrader
 
 CALL = InternalCall(run_scope="scope", trace_id="trace-1")
 
 
-def request(**overrides) -> GradeRequest:
+def request(**overrides) -> EvalGradingRequest:
     body = {
         "scope": {"companyId": "1", "handoverId": "2"},
         "runId": "61",
@@ -32,7 +32,7 @@ def request(**overrides) -> GradeRequest:
         "answer": "재무팀 김 대리가 매달 25일에 합니다.",
     }
     body.update(overrides)
-    return GradeRequest.model_validate(body)
+    return EvalGradingRequest.model_validate(body)
 
 
 def ai_call(ref: str, result: str = "success") -> AiCall:
@@ -76,7 +76,7 @@ class StubChat:
         )
 
 
-def grade(chat: StubChat, req: GradeRequest | None = None, attempts: int = 2):
+def grade(chat: StubChat, req: EvalGradingRequest | None = None, attempts: int = 2):
     return asyncio.run(LlmGrader(chat, attempts, 0).grade(req or request(), CALL))
 
 

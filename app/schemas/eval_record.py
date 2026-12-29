@@ -74,7 +74,7 @@ class RecordItem(RequestModel):
     evidence: list[Span]  # 검색한 조각 위치 (순위순)
 
 
-class RecordRequest(RequestModel):
+class EvalRecordRequest(RequestModel):
     scope: Scope  # 평가 전용 회사·건
     run_id: str = Field(pattern=BIGINT_ID)  # eval_runs.id
     record_id: UUID  # eval_runs.langsmith_record_id. 다시 기록할 때도 같은 값
@@ -85,5 +85,5 @@ class RecordRequest(RequestModel):
     items: list[RecordItem]
 
 
-class RecordResponse(CamelModel):
+class EvalRecordResponse(CamelModel):
     url: str  # eval_runs.langsmith_url 에 저장한다
