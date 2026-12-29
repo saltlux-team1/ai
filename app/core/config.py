@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     # 알파봇 (IAPI-004, IAPI-005)
     alpha_timeout_seconds: float = 55.0  # 요청 전체 제한 (Spring 60초보다 짧게)
 
+    # 최신본 그룹 나누기 (IAPI-003)
+    latest_grouping_timeout_seconds: float = 115.0  # 전체 제한 (Spring 120초보다 짧게)
+
     # OpenAI 가격 (1M 토큰당 USD, costUsd 계산용. 모르면 0)
     openai_price_input: float = 0.0
     openai_price_cached_input: float = 0.0

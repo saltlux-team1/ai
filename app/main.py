@@ -13,6 +13,7 @@ from app.api.routes import (
     eval_records,
     followups,
     graph_extractions,
+    latest_groupings,
     trace_deletions,
 )
 from app.core.config import get_settings
@@ -44,4 +45,5 @@ app.include_router(eval_gradings.router, prefix="/internal/v1")
 app.include_router(eval_records.router, prefix="/internal/v1")
 app.include_router(followups.router, prefix="/internal/v1")
 app.include_router(graph_extractions.router, prefix="/internal/v1")
+app.include_router(latest_groupings.router, prefix="/internal/v1")
 app.include_router(trace_deletions.router, prefix="/internal/v1")
