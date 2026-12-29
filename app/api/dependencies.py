@@ -1,4 +1,4 @@
-"""FastAPI 의존성. 외부 클라이언트(LLM, 임베딩, Spring) 생성 + 베타봇 조립
+"""FastAPI 의존성. 외부 클라이언트(LLM, 임베딩, Spring) 생성 + 베타봇, 임베딩 서비스 조립
 
 클라이언트는 프로세스에서 한 번만 만든다 (@cache, 연결 재사용)
 재시도는 call_with_retry 에서만 하므로 클라이언트 자체 재시도는 끈다 (max_retries=0)
@@ -7,13 +7,19 @@
 from functools import cache
 
 import httpx
+import openai
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
 from app.agents.betabot.chat_model import ChatBetaModel, Pricing
 from app.agents.betabot.graph import BetaDeps, BetaSettings
 from app.agents.betabot.model import FakeBetaModel
 from app.core.config import Settings, get_settings
-from app.shared.embedding import FakeEmbedder, LangChainEmbedder
+from app.services.embedding_service import EmbeddingService
+from app.shared.embedding import (
+    FakeEmbedder,
+    LangChainEmbedder,
+    OpenAiBatchEmbedder,
+)
 from app.shared.evidence_client import FakeEvidenceClient, HttpEvidenceClient
 from app.shared.reranker import FakeReranker, PassthroughReranker
 
@@ -56,6 +62,34 @@ def get_backend_http() -> httpx.AsyncClient:
     s = get_settings()
     return httpx.AsyncClient(
         base_url=s.backend_base_url, timeout=s.evidence_timeout_seconds
+    )
+
+
+@cache
+def _get_openai_embedder() -> OpenAiBatchEmbedder:
+    """프로세스에서 한 번만 만들어 연결을 다시 쓴다."""
+    settings = get_settings()
+    client = openai.AsyncOpenAI(
+        api_key=settings.openai_api_key.get_secret_value(),
+        # 전체 시간 제한은 서비스가 맡는다. 재시도는 Spring이 한다
+        timeout=settings.embedding_timeout_seconds,
+        max_retries=0,
+    )
+
+    return OpenAiBatchEmbedder(client, settings.embedding_model)
+
+
+def get_embedding_service() -> EmbeddingService:
+    settings = get_settings()
+    if settings.fake_ai:
+        return EmbeddingService(
+            FakeEmbedder(), timeout_seconds=settings.embedding_timeout_seconds
+        )
+
+    return EmbeddingService(
+        _get_openai_embedder() if settings.openai_api_key else None,
+        timeout_seconds=settings.embedding_timeout_seconds,
+        usd_per_mtok=settings.openai_embedding_usd_per_mtok,
     )
 
 
