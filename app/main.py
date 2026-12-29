@@ -5,7 +5,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api.routes import beta_answers, embeddings, graph_extractions, trace_deletions
+from app.api.routes import (
+    beta_answers,
+    drafts,
+    embeddings,
+    followups,
+    graph_extractions,
+    trace_deletions,
+)
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 
@@ -29,6 +36,8 @@ def health() -> dict:
 
 # 라우터 등록 (기능별로 한 줄씩 추가)
 app.include_router(beta_answers.router, prefix="/internal/v1")
+app.include_router(drafts.router, prefix="/internal/v1")
 app.include_router(embeddings.router, prefix="/internal/v1")
+app.include_router(followups.router, prefix="/internal/v1")
 app.include_router(graph_extractions.router, prefix="/internal/v1")
 app.include_router(trace_deletions.router, prefix="/internal/v1")

@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     app_env: str = "local"  # local | dev | prod
     log_level: str = "INFO"
     fake_ai: bool = False
+    iapi_012_smoke: bool = False  # 가짜 모델로 Spring 검색 호출 확인 (FAKE_AI=true)
 
     # 서버 간 인증
     backend_service_token: SecretStr | None = None  # Spring → AI 서버
@@ -48,6 +49,9 @@ class Settings(BaseSettings):
     beta_reasoning_effort: str | None = "none"
     beta_max_completion_tokens: int = 4096
     evidence_timeout_seconds: float = 2.0  # IAPI-012 시간 제한 (검토값)
+
+    # 알파봇 (IAPI-004, IAPI-005)
+    alpha_timeout_seconds: float = 55.0  # 요청 전체 제한 (Spring 60초보다 짧게)
 
     # OpenAI 가격 (1M 토큰당 USD, costUsd 계산용. 모르면 0)
     openai_price_input: float = 0.0
