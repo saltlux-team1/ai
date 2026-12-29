@@ -45,6 +45,16 @@ class Span(BaseModel):
     end_char: int = Field(ge=0)
 
 
+class RetrievedSpan(BaseModel):
+    """검색한 조각 위치. 승인본 항목처럼 위치가 없으면 모두 null이고 순위 자리만 지킨다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    doc_id: str | None
+    start_char: int | None = Field(ge=0)
+    end_char: int | None = Field(ge=0)
+
+
 class ModeSummary(RequestModel):
     """검색 방식 하나의 집계. 채점한 문항이 없으면 지표는 null."""
 
@@ -70,7 +80,7 @@ class RecordItem(RequestModel):
     score: int | None = Field(ge=1, le=5)  # graded일 때만
     fact_judgements: list[FactJudgement]
     evidence_spans: list[Span]  # 골든셋 정답 구간 사본
-    evidence: list[Span]  # 검색한 조각 위치 (순위순)
+    evidence: list[RetrievedSpan]  # 검색한 조각 위치 (순위순)
 
 
 class EvalRecordRequest(RequestModel):
