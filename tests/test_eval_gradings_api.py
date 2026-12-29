@@ -1,12 +1,13 @@
-"""IAPI-009 POST /internal/v1/eval-gradings API 테스트."""
+"""POST /internal/v1/eval-gradings API 테스트 (IAPI-009)."""
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.dependencies import get_grader
 from app.core.config import get_settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.main import app
-from app.services.eval_grading import LlmGrader, get_grader
+from app.services.eval_grading_service import LlmGrader
 from tests.test_eval_grading_service import GOOD, StubChat
 
 URL = "/internal/v1/eval-gradings"
@@ -48,7 +49,7 @@ def use(chat: StubChat):
     app.dependency_overrides[get_grader] = lambda: LlmGrader(chat, 2, 0)
 
 
-def test_grades_answer(client):
+def test_답을_채점하면_판정과_점수를_준다(client):
     use(StubChat(GOOD))
     res = client.post(URL, json=BODY, headers=HEADERS)
 
@@ -64,7 +65,7 @@ def test_grades_answer(client):
     assert body["aiCalls"][0]["traceId"] == "trace-1"
 
 
-def test_fake_ai_grades_without_key(client, monkeypatch):
+def test_가짜_모드면_키_없이_채점한다(client, monkeypatch):
     monkeypatch.setenv("FAKE_AI", "true")
     get_settings.cache_clear()
     res = client.post(URL, json=BODY, headers=HEADERS)
@@ -73,7 +74,7 @@ def test_fake_ai_grades_without_key(client, monkeypatch):
     assert res.json()["aiCalls"] == []
 
 
-def test_no_provider_key_is_unconfigured(client):
+def test_OpenAI_키가_없으면_503(client):
     res = client.post(URL, json=BODY, headers=HEADERS)
     assert res.status_code == 503
     assert res.json()["businessCode"] == "AI_PROVIDER_UNCONFIGURED"
@@ -91,7 +92,7 @@ def test_no_provider_key_is_unconfigured(client):
         ({k: v for k, v in HEADERS.items() if k != "X-Run-Scope"}, "RUN_SCOPE_INVALID"),
     ],
 )
-def test_auth(client, headers, code):
+def test_인증이_틀리면_401(client, headers, code):
     use(StubChat(GOOD))
     res = client.post(URL, json=BODY, headers=headers)
     assert res.status_code == 401
@@ -108,7 +109,7 @@ def test_auth(client, headers, code):
         ({"extra": 1}, "extra"),
     ],
 )
-def test_invalid_body(client, change, field):
+def test_본문이_틀리면_422(client, change, field):
     use(StubChat(GOOD))
     res = client.post(URL, json={**BODY, **change}, headers=HEADERS)
     assert res.status_code == 422
@@ -116,7 +117,7 @@ def test_invalid_body(client, change, field):
     assert field in [e["field"] for e in res.json()["errors"]]
 
 
-def test_missing_scope_is_graph_scope_required(client):
+def test_범위가_없으면_GRAPH_SCOPE_REQUIRED(client):
     use(StubChat(GOOD))
     body = {k: v for k, v in BODY.items() if k != "scope"}
     res = client.post(URL, json=body, headers=HEADERS)
@@ -132,7 +133,7 @@ def test_missing_scope_is_graph_scope_required(client):
         ([AiServerError(ErrorCode.AI_TIMEOUT)] * 2, 504, "AI_TIMEOUT"),
     ],
 )
-def test_provider_failures(client, replies, status, code):
+def test_모델_장애면_명세_오류_코드(client, replies, status, code):
     use(StubChat(*replies))
     res = client.post(URL, json=BODY, headers=HEADERS)
     assert res.status_code == status

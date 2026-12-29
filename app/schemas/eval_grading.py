@@ -1,4 +1,4 @@
-"""IAPI-009 평가 채점 요청·응답 DTO."""
+"""평가 채점 요청과 응답 DTO (IAPI-009)."""
 
 from enum import StrEnum
 from typing import Annotated
@@ -24,7 +24,7 @@ class Verdict(StrEnum):
     WRONG = "wrong"  # 틀림: 답이 사실과 어긋난다
 
 
-class GradeRequest(RequestModel):
+class EvalGradingRequest(RequestModel):
     """JOB-10이 문항·검색 방식마다 한 번 보낸다. 질문·사실은 실행 시작 때 고정한 값이다."""
 
     scope: Scope  # 평가 전용 회사·건
@@ -43,7 +43,7 @@ class FactJudgement(CamelModel):
     verdict: Verdict
 
 
-class GradeResponse(CamelModel):
+class EvalGradingResponse(CamelModel):
     """필수 사실 → 부가 사실 순서로 요청과 같은 순서의 판정과 정수 1~5점."""
 
     fact_judgements: list[FactJudgement]

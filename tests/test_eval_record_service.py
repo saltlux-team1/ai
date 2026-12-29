@@ -1,4 +1,4 @@
-"""IAPI-010 평가 기록 서비스 단위 테스트 (가짜 LangSmith 저장소로)."""
+"""평가 기록 서비스 단위 테스트 (가짜 LangSmith 저장소로) (IAPI-010)."""
 
 import asyncio
 from datetime import UTC, datetime
@@ -8,14 +8,14 @@ import pytest
 
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
-from app.schemas.eval_record import RecordRequest
-from app.services.eval_record import (
+from app.schemas.eval_record import EvalRecordRequest
+from app.services.eval_record_service import (
     ExistingRecord,
     LangSmithRecorder,
-    _to_langsmith_error,
     build_runs,
-    item_run_id,
+    create_item_run_id,
 )
+from app.shared.langsmith_errors import to_langsmith_error
 
 RECORD_ID = UUID("0f8b2c1e-4a8e-4c1f-9d55-2b6f8e1a7c30")
 CALL = InternalCall(run_scope="scope", trace_id="trace-1")
@@ -80,8 +80,8 @@ BODY = {
 }
 
 
-def request(**changes) -> RecordRequest:
-    return RecordRequest.model_validate(BODY | changes)
+def request(**changes) -> EvalRecordRequest:
+    return EvalRecordRequest.model_validate(BODY | changes)
 
 
 class FakeStore:
@@ -118,7 +118,7 @@ def recorder(store, timeout=5.0) -> LangSmithRecorder:
     return LangSmithRecorder(store, "nagalge-eval", timeout, poll_seconds=0)
 
 
-def test_creates_root_and_children_then_returns_url():
+def test_루트와_자식_런을_만들고_주소를_준다():
     store = FakeStore()
     res = asyncio.run(recorder(store).record(request(), CALL))
 
@@ -131,7 +131,7 @@ def test_creates_root_and_children_then_returns_url():
     assert all(c["trace_id"] == str(RECORD_ID) for c in children)
 
 
-def test_existing_record_is_not_created_again():
+def test_이미_있는_기록은_다시_만들지_않는다():
     """첫 기록 응답이 유실돼 JOB-11 이 같은 recordId 로 다시 부른 경우."""
     store = FakeStore()
     asyncio.run(recorder(store).record(request(), CALL))
@@ -141,14 +141,14 @@ def test_existing_record_is_not_created_again():
     assert len(store.created) == 1
 
 
-def test_waits_until_record_is_visible():
+def test_기록이_조회될_때까지_기다린다():
     store = FakeStore(visible_after=3)
     res = asyncio.run(recorder(store).record(request(), CALL))
     assert res.url.endswith(str(RECORD_ID))
     assert store.finds == 4
 
 
-def test_record_of_other_run_is_conflict():
+def test_다른_실행의_기록이면_IDEMPOTENCY_CONFLICT():
     store = FakeStore(existing={"companyId": "1", "handoverId": "2", "runId": "60"})
     with pytest.raises(AiServerError) as e:
         asyncio.run(recorder(store).record(request(), CALL))
@@ -156,14 +156,14 @@ def test_record_of_other_run_is_conflict():
     assert store.created == []
 
 
-def test_never_visible_is_timeout():
+def test_끝내_조회되지_않으면_LANGSMITH_TIMEOUT():
     store = FakeStore(visible_after=10**9)
     with pytest.raises(AiServerError) as e:
         asyncio.run(recorder(store, timeout=0.05).record(request(), CALL))
     assert e.value.code is ErrorCode.LANGSMITH_TIMEOUT
 
 
-def test_store_error_is_passed_through():
+def test_저장소_오류를_그대로_던진다():
     store = FakeStore()
     store.fail = AiServerError(ErrorCode.LANGSMITH_UNAVAILABLE, "down")
     with pytest.raises(AiServerError) as e:
@@ -171,7 +171,7 @@ def test_store_error_is_passed_through():
     assert e.value.code is ErrorCode.LANGSMITH_UNAVAILABLE
 
 
-def test_build_runs_keeps_values_and_stable_ids():
+def test_런의_값과_ID가_요청과_같다():
     req = request()
     now = datetime(2026, 12, 14, 2, 0, tzinfo=UTC)
     runs = build_runs(req, "nagalge-eval", now)
@@ -180,7 +180,7 @@ def test_build_runs_keeps_values_and_stable_ids():
     assert [r["id"] for r in runs] == [r["id"] for r in again]
     root, graph, vector = runs
     assert root["dotted_order"] == "20261214T010000000000Z" + str(RECORD_ID)
-    assert graph["id"] == str(item_run_id(RECORD_ID, req.items[0]))
+    assert graph["id"] == str(create_item_run_id(RECORD_ID, req.items[0]))
     assert graph["dotted_order"].startswith(root["dotted_order"] + ".")
     assert graph["start_time"] < vector["start_time"]  # 요청 순서 유지
     assert root["session_name"] == "nagalge-eval"
@@ -197,19 +197,19 @@ def test_build_runs_keeps_values_and_stable_ids():
     assert vector["outputs"]["result"] == "error"
 
 
-def test_sdk_errors_map_to_spec_codes():
+def test_SDK_예외를_명세_오류_코드로_바꾼다():
     import httpx
     from langsmith import utils as ls_utils
 
     assert (
-        _to_langsmith_error(httpx.ReadTimeout("slow")).code
+        to_langsmith_error(httpx.ReadTimeout("slow")).code
         is ErrorCode.LANGSMITH_TIMEOUT
     )
     assert (
-        _to_langsmith_error(ls_utils.LangSmithConnectionError("down")).code
+        to_langsmith_error(ls_utils.LangSmithConnectionError("down")).code
         is ErrorCode.LANGSMITH_UNAVAILABLE
     )
     assert (
-        _to_langsmith_error(ls_utils.LangSmithAuthError("key")).code
+        to_langsmith_error(ls_utils.LangSmithAuthError("key")).code
         is ErrorCode.LANGSMITH_UNAVAILABLE
     )
