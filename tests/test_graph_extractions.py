@@ -7,10 +7,15 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 
+from app.agents.graph_extraction.outputs import (
+    ModelExtraction,
+    ModelFact,
+    ModelMetadata,
+)
+from app.api import dependencies
 from app.core.config import get_settings
 from app.main import app
 from app.services import graph_extraction_service as graph_extraction
-from app.services.graph_extraction_service import ModelExtraction, ModelFact, ModelMetadata
 
 SECRET = b"graph-extraction-test-key"
 
@@ -171,7 +176,9 @@ def _stub_model(monkeypatch, *, sources, value="1,200원"):
     monkeypatch.setenv("OPENAI_API_KEY", "model-double")
     get_settings.cache_clear()
     monkeypatch.setattr(
-        graph_extraction, "_model", lambda: SimpleNamespace(ainvoke=invoke)
+        dependencies,
+        "get_graph_extraction_model",
+        lambda: SimpleNamespace(ainvoke=invoke),
     )
 
 
@@ -215,7 +222,9 @@ def test_추출_전체_시간을_넘기면_504(monkeypatch: pytest.MonkeyPatch) 
         graph_extraction, "asyncio", SimpleNamespace(timeout=expire_immediately)
     )
     monkeypatch.setattr(
-        graph_extraction, "_model", lambda: SimpleNamespace(ainvoke=wait_for_model)
+        dependencies,
+        "get_graph_extraction_model",
+        lambda: SimpleNamespace(ainvoke=wait_for_model),
     )
 
     response = _call(_request())
