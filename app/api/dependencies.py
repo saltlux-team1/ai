@@ -1,4 +1,4 @@
-"""FastAPI 의존성. 외부 클라이언트(LLM, 임베딩, Spring) 생성 + 베타봇, 임베딩 서비스 조립
+"""FastAPI 의존성. 외부 클라이언트(LLM, 임베딩, Spring) 생성 + 알파봇, 베타봇, 임베딩 서비스 조립
 
 클라이언트는 프로세스에서 한 번만 만든다 (@cache, 연결 재사용)
 재시도는 call_with_retry 에서만 하므로 클라이언트 자체 재시도는 끈다 (max_retries=0)
@@ -10,6 +10,10 @@ import httpx
 import openai
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
+from app.agents.alphabot.context import AlphaDeps
+from app.agents.alphabot.evidence_client import HttpEvidenceSearcher
+from app.agents.alphabot.fakes import FakeAlphaModel, FakeEvidenceSearcher
+from app.agents.alphabot.llm import ChatAlphaModel
 from app.agents.betabot.context import BetaDeps, BetaSettings
 from app.agents.betabot.fakes import FakeBetaModel
 from app.agents.betabot.llm import ChatBetaModel, Pricing
@@ -93,6 +97,50 @@ def get_embedding_service() -> EmbeddingService:
         _get_openai_embedder() if settings.openai_api_key else None,
         timeout_seconds=settings.embedding_timeout_seconds,
         usd_per_mtok=settings.openai_embedding_usd_per_mtok,
+    )
+
+
+# ====================================
+# 알파봇
+# ====================================
+
+
+# TODO(suyoungbang): 재시도를 call_with_retry로 옮기고 max_retries=0으로 맞추기
+#   - OpenAI 장애 때 나가는 오류 코드가 바뀌므로 오류 코드 변환 작업에서 함께 한다
+@cache
+def get_alpha_chat_model() -> ChatOpenAI:
+    settings = get_settings()
+
+    return ChatOpenAI(
+        model=settings.openai_model,
+        api_key=settings.openai_api_key,
+        timeout=settings.openai_timeout_seconds,
+        max_retries=max(0, settings.llm_retry_attempts - 1),
+    )
+
+
+def get_alpha_deps() -> AlphaDeps | None:
+    """알파봇 의존성. 키가 없으면 None이고 서비스가 503으로 바꾼다.
+
+    IAPI_012_SMOKE를 켜면 가짜 모델로 Spring 검색만 실제로 부른다.
+    """
+    settings = get_settings()
+    if settings.fake_ai and not settings.iapi_012_smoke:
+        return AlphaDeps(model=FakeAlphaModel(), evidence=FakeEvidenceSearcher())
+    if not settings.fake_ai and settings.openai_api_key is None:
+        return None
+    if settings.ai_service_token is None:
+        return None
+
+    return AlphaDeps(
+        model=(
+            FakeAlphaModel()
+            if settings.fake_ai
+            else ChatAlphaModel(get_alpha_chat_model())
+        ),
+        evidence=HttpEvidenceSearcher(
+            get_backend_http(), settings.ai_service_token.get_secret_value()
+        ),
     )
 
 

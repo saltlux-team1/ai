@@ -1,66 +1,78 @@
-"""
-IAPI-012 연동 전 API 경로를 확인하는 가짜 모델·검색.
-"""
+"""알파봇 가짜 구현. FAKE_AI와 테스트에서 쓴다."""
 
 import json
+from typing import Any
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
-from app.agents.alphabot.followup_graph import QUESTION_SYSTEM_PROMPT, SELECT_SYSTEM_PROMPT
-from app.agents.alphabot.question_agent import EvidenceCandidate
+from app.agents.alphabot.llm import ToolChoice
+from app.agents.alphabot.models import EvidenceCandidate
+from app.agents.alphabot.tools import FIND_EVIDENCE
+from app.shared.evidence_client import EvidenceQuery
 
 
-class NoEvidenceModel:
-    """검색을 한 번 요청하고 근거없음을 구조화 출력한다."""
+class FakeAlphaModel:
+    """검색을 한 번 하고 근거가 없다고 답한다.
 
-    def bind_tools(self, tools, *, tool_choice, parallel_tool_calls):
-        return self
+    관련 항목은 받은 것을 모두 고르고, 질문은 문항 이름으로 만든다.
+    """
 
-    def invoke(self, messages):
-        if isinstance(messages[-1], HumanMessage) and messages[-1].content.startswith("문항:"):
-            return AIMessage(
-                content="",
-                tool_calls=[
-                    {
-                        "name": "find_evidence",
-                        "args": {"query_text": messages[-1].content.removeprefix("문항: ")},
-                        "id": f"call-{uuid4().hex}",
-                        "type": "tool_call",
-                    }
-                ],
+    async def answer(
+        self, messages: list[BaseMessage], *, tool_choice: ToolChoice
+    ) -> AIMessage:
+        if isinstance(messages[-1], ToolMessage):
+            return to_json_message(
+                {"status": "근거없음", "evidence": [], "answer": "", "usedRefs": []}
             )
-        return AIMessage(
-            content=json.dumps(
-                {"status": "근거없음", "evidence": [], "answer": "", "usedRefs": []},
-                ensure_ascii=False,
-            )
+
+        return create_search_message(messages[-1].content.removeprefix("문항: "))
+
+    async def select_related(self, messages: list[BaseMessage]) -> AIMessage:
+        items = json.loads(messages[-1].content.split("작성 항목:\n", 1)[1])
+
+        return to_json_message(
+            {
+                "related": [
+                    {"workItemId": item["workItemId"], "why": "가짜"} for item in items
+                ]
+            }
+        )
+
+    async def write_question(self, messages: list[BaseMessage]) -> AIMessage:
+        name = messages[-1].content.split("\n", 1)[0].removeprefix("문항: ")
+
+        return to_json_message(
+            {"question": f"{name}에 대해 알려 주시겠어요?", "missing": name}
         )
 
 
-def no_evidence_search(query: str) -> list[EvidenceCandidate]:
-    return []
+class FakeEvidenceSearcher:
+    """정해 둔 근거를 돌려주고 받은 검색 문장을 모은다. 기본은 근거 없음."""
+
+    def __init__(self, candidates: list[EvidenceCandidate] | None = None) -> None:
+        self.candidates = candidates or []
+        self.query_texts: list[str] = []
+
+    async def search(
+        self, query: EvidenceQuery, *, run_scope: str, trace_id: str
+    ) -> list[EvidenceCandidate]:
+        self.query_texts.append(query.query_text)
+
+        return self.candidates
 
 
-class FakeFollowupModel:
-    """
-    보완 질문의 관련 항목 고르기·질문 만들기 가짜 모델.
-    관련 항목은 받은 작성 항목을 모두 고르고, 질문은 문항 이름으로 만든다.
-    """
+def create_search_message(query_text: str) -> AIMessage:
+    """모델이 검색을 요청한 메시지."""
+    call = {
+        "name": FIND_EVIDENCE,
+        "args": {"query_text": query_text},
+        "id": f"call-{uuid4().hex}",
+    }
 
-    def invoke(self, messages):
-        system = messages[0].content
-        user = messages[1].content
+    return AIMessage("", tool_calls=[call])
 
-        if system == SELECT_SYSTEM_PROMPT:
-            items = json.loads(user.split("작성 항목:\n", 1)[1])
-            output = {"related": [{"workItemId": item["workItemId"], "why": "가짜"} for item in items]}
 
-        elif system == QUESTION_SYSTEM_PROMPT:
-            name = user.split("\n", 1)[0].removeprefix("문항: ")
-            output = {"question": f"{name}에 대해 알려 주시겠어요?", "missing": name}
-
-        else:
-            raise ValueError("알 수 없는 프롬프트입니다")
-            
-        return AIMessage(content=json.dumps(output, ensure_ascii=False))
+def to_json_message(output: dict[str, Any]) -> AIMessage:
+    """모델이 JSON으로 답한 메시지."""
+    return AIMessage(json.dumps(output, ensure_ascii=False))

@@ -1,97 +1,109 @@
-"""Spring IAPI-012의 응답을 문항 에이전트가 읽는 근거 목록으로 바꾼다."""
+"""알파봇의 IAPI-012 근거 찾기 클라이언트 (AI 서버 -> Spring)."""
 
 import logging
+from typing import Protocol
 
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from app.agents.alphabot.question_agent import EvidenceCandidate, EvidenceSearch
-from app.core.config import Settings
+from app.agents.alphabot.models import EvidenceCandidate
 from app.core.exceptions import AiServerError, ErrorCode
-from app.core.security import InternalCall
-from app.schemas.common import EvidenceRef, Scope
+from app.schemas.common import EvidenceRef
+from app.shared.evidence_client import EvidenceQuery
 
 logger = logging.getLogger(__name__)
 
+SEARCH_PATH = "/internal/v1/evidence-searches"
+SEARCH_TIMEOUT_SECONDS = 10.0
 
-class EvidenceSource(BaseModel):
+
+class EvidenceSearcher(Protocol):
+    async def search(
+        self, query: EvidenceQuery, *, run_scope: str, trace_id: str
+    ) -> list[EvidenceCandidate]: ...
+
+
+class _Source(BaseModel):
     date: str | None = None
 
 
-class SearchCandidate(BaseModel):
+class _Candidate(BaseModel):
     evidence: EvidenceRef
     text: str
-    source: EvidenceSource
+    source: _Source
 
 
-class SearchResponse(BaseModel):
-    candidates: list[SearchCandidate]
+class _SearchResponse(BaseModel):
+    candidates: list[_Candidate]
 
 
-def build_evidence_search(
-    settings: Settings,
-    *,
-    scope: Scope,
-    caller: InternalCall,
-    conversation_id: str,
-    query_vector: list[float],
-) -> EvidenceSearch:
-    """초안 요청의 범위와 헤더를 사용해 검색어마다 Spring을 호출한다."""
+# TODO(suyoungbang): shared/evidence_client.py의 HttpEvidenceClient로 합치기
+#   - 409, 403에 돌려주는 오류 코드와 제한 시간이 달라 동작이 바뀌므로 따로 한다
+class HttpEvidenceSearcher:
+    """어떤 이유로 실패해도 EVIDENCE_STORE_UNAVAILABLE로 알린다."""
 
-    if settings.ai_service_token is None:
-        raise AiServerError(
-            ErrorCode.AI_PROVIDER_UNCONFIGURED, detail="AI_SERVICE_TOKEN 설정이 필요합니다"
+    def __init__(self, http: httpx.AsyncClient, service_token: str) -> None:
+        self._http = http
+        self._service_token = service_token
+
+    async def search(
+        self, query: EvidenceQuery, *, run_scope: str, trace_id: str
+    ) -> list[EvidenceCandidate]:
+        response = await self._send(query, run_scope=run_scope, trace_id=trace_id)
+        candidates = _parse_candidates(response)
+        logger.info(
+            "IAPI-012 응답: traceId=%s candidates=%d", trace_id, len(candidates)
         )
 
-    url = f"{settings.backend_base_url.rstrip('/')}/internal/v1/evidence-searches"
-    headers = {
-        "Authorization": f"Bearer {settings.ai_service_token.get_secret_value()}",
-        "X-Run-Scope": caller.run_scope,
-        "X-Trace-Id": caller.trace_id,
-    }
+        return candidates
 
-    def search(query_text: str) -> list[EvidenceCandidate]:
+    async def _send(
+        self, query: EvidenceQuery, *, run_scope: str, trace_id: str
+    ) -> httpx.Response:
+        body = {
+            "scope": {"companyId": query.company_id, "handoverId": query.handover_id},
+            "conversationId": query.conversation_id,
+            "queryText": query.query_text,
+            "queryVector": query.query_vector,
+            "limit": query.limit,
+        }
+        headers = {
+            "Authorization": f"Bearer {self._service_token}",
+            "X-Run-Scope": run_scope,
+            "X-Trace-Id": trace_id,
+        }
+
         try:
-            response = httpx.post(
-                url,
-                headers=headers,
-                json={  
-                    "scope": scope.model_dump(by_alias=True),
-                    "conversationId": conversation_id,
-                    "queryText": query_text,
-                    "queryVector": query_vector,
-                    "limit": 5,
-                },
-                timeout=10.0,
+            response = await self._http.post(
+                SEARCH_PATH, json=body, headers=headers, timeout=SEARCH_TIMEOUT_SECONDS
             )
             response.raise_for_status()
-        except httpx.HTTPStatusError as exc:
-            raise AiServerError(
-                ErrorCode.EVIDENCE_STORE_UNAVAILABLE,
-                detail=f"IAPI-012 호출 실패 (HTTP {exc.response.status_code})",
-            ) from exc
-        except httpx.RequestError as exc:
-            raise AiServerError(
-                ErrorCode.EVIDENCE_STORE_UNAVAILABLE, detail="IAPI-012에 연결하지 못했습니다"
-            ) from exc
+        except httpx.HTTPStatusError as e:
+            raise _unavailable(
+                f"IAPI-012 호출 실패 (HTTP {e.response.status_code})"
+            ) from e
+        except httpx.RequestError as e:
+            raise _unavailable("IAPI-012에 연결하지 못했습니다") from e
 
-        try:
-            # spring이 돌려준 응답을 담아 result에 넣기.
-            result = SearchResponse.model_validate_json(response.content)
-        except ValidationError as exc:
-            raise AiServerError(
-                ErrorCode.EVIDENCE_STORE_UNAVAILABLE, detail="IAPI-012 응답 형식이 올바르지 않습니다"
-            ) from exc
+        return response
 
-        logger.info("IAPI-012 응답: traceId=%s candidates=%d", caller.trace_id, len(result.candidates))
-        return [
-            {
-                "kind": candidate.evidence.kind.value,
-                "id": candidate.evidence.id,
-                "text": candidate.text,
-                "date": candidate.source.date,
-            }
-            for candidate in result.candidates
-        ]
 
-    return search
+def _parse_candidates(response: httpx.Response) -> list[EvidenceCandidate]:
+    try:
+        parsed = _SearchResponse.model_validate_json(response.content)
+    except ValidationError as e:
+        raise _unavailable("IAPI-012 응답 형식이 올바르지 않습니다") from e
+
+    return [
+        EvidenceCandidate(
+            kind=candidate.evidence.kind,
+            id=candidate.evidence.id,
+            text=candidate.text,
+            date=candidate.source.date,
+        )
+        for candidate in parsed.candidates
+    ]
+
+
+def _unavailable(detail: str) -> AiServerError:
+    return AiServerError(ErrorCode.EVIDENCE_STORE_UNAVAILABLE, detail=detail)
