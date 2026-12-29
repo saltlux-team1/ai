@@ -172,7 +172,7 @@ def test_호출_기록에_토큰_수와_비용을_남김(client: TestClient) -> 
     assert ai_call["callRef"] == "c1"
     assert ai_call["purpose"] == "latest_group"
     assert ai_call["model"] == MODEL
-    assert ai_call["promptVersion"] == "latest-group-2"
+    assert ai_call["promptVersion"] == "latest-group-3"
     assert ai_call["inputTokens"] == 1000
     assert ai_call["outputTokens"] == 100
     assert ai_call["cacheReadTokens"] == 200
