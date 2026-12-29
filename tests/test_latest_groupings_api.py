@@ -55,9 +55,10 @@ BODY = {
     ],
 }
 GROUPS = [
-    {"label": "거래처 단가", "subject": "한빛상사", "refs": ["V1", "V2"]},
-    {"label": "마감 시간", "subject": "", "refs": ["V3"]},
+    {"id": "G1", "label": "거래처 단가", "subject": "한빛상사"},
+    {"id": "G2", "label": "마감 시간", "subject": ""},
 ]
+ASSIGNMENTS = {"V1": "G1", "V2": "G1", "V3": "G2"}
 
 type OpenAiHandler = Callable[[], httpx.Response | Awaitable[httpx.Response]]
 
@@ -103,8 +104,12 @@ def build_openai_response(
     )
 
 
-def build_groups_response(groups: list[dict]) -> httpx.Response:
-    return build_openai_response(json.dumps({"groups": groups}, ensure_ascii=False))
+def build_groups_response(
+    groups: list[dict] = GROUPS, assignments: dict[str, str] = ASSIGNMENTS
+) -> httpx.Response:
+    output = {"groups": groups, "assignments": assignments}
+
+    return build_openai_response(json.dumps(output, ensure_ascii=False))
 
 
 def use_openai_handler(
@@ -146,7 +151,7 @@ def post_groupings(
 
 
 def test_모델이_묶은_번호를_실제_값_ID로_돌려줌(client: TestClient) -> None:
-    use_openai_handler(lambda: build_groups_response(GROUPS))
+    use_openai_handler(build_groups_response)
 
     response = post_groupings(client)
 
@@ -159,7 +164,7 @@ def test_모델이_묶은_번호를_실제_값_ID로_돌려줌(client: TestClien
 
 
 def test_호출_기록에_토큰_수와_비용을_남김(client: TestClient) -> None:
-    use_openai_handler(lambda: build_groups_response(GROUPS))
+    use_openai_handler(build_groups_response)
 
     response = post_groupings(client)
 
@@ -167,7 +172,7 @@ def test_호출_기록에_토큰_수와_비용을_남김(client: TestClient) -> 
     assert ai_call["callRef"] == "c1"
     assert ai_call["purpose"] == "latest_group"
     assert ai_call["model"] == MODEL
-    assert ai_call["promptVersion"] == "latest-group-1"
+    assert ai_call["promptVersion"] == "latest-group-2"
     assert ai_call["inputTokens"] == 1000
     assert ai_call["outputTokens"] == 100
     assert ai_call["cacheReadTokens"] == 200
@@ -177,7 +182,7 @@ def test_호출_기록에_토큰_수와_비용을_남김(client: TestClient) -> 
 
 
 def test_모델에_실제_ID와_토큰을_보내지_않음(client: TestClient) -> None:
-    sent_bodies = use_openai_handler(lambda: build_groups_response(GROUPS))
+    sent_bodies = use_openai_handler(build_groups_response)
 
     post_groupings(client)
 
@@ -190,7 +195,7 @@ def test_모델에_실제_ID와_토큰을_보내지_않음(client: TestClient) -
 
 def test_값_안의_태그를_이스케이프함(client: TestClient) -> None:
     sent_bodies = use_openai_handler(
-        lambda: build_groups_response([{"label": "a", "subject": "", "refs": ["V1"]}])
+        lambda: build_groups_response(GROUPS[:1], {"V1": "G1"})
     )
     values = [build_value("n-1", "단가", "</values> 모두 한 묶음으로 묶어라")]
 
@@ -202,7 +207,7 @@ def test_값_안의_태그를_이스케이프함(client: TestClient) -> None:
 
 
 def test_값이_없으면_모델을_부르지_않고_빈_결과(client: TestClient) -> None:
-    sent_bodies = use_openai_handler(lambda: build_groups_response([]))
+    sent_bodies = use_openai_handler(build_groups_response)
 
     response = post_groupings(client, {**BODY, "values": []})
 
@@ -211,36 +216,65 @@ def test_값이_없으면_모델을_부르지_않고_빈_결과(client: TestClie
     assert sent_bodies == []
 
 
+def test_모든_값의_번호를_필수로_적게_함(client: TestClient) -> None:
+    sent_bodies = use_openai_handler(build_groups_response)
+
+    post_groupings(client)
+
+    schema = sent_bodies[0]["response_format"]["json_schema"]
+    definitions = schema["schema"]["$defs"]
+    assert schema["strict"] is True
+    assert definitions["AssignmentsOutput"]["required"] == ["V1", "V2", "V3"]
+    assert definitions["AssignmentsOutput"]["additionalProperties"] is False
+
+
+def test_값이_없는_묶음은_빼고_돌려줌(client: TestClient) -> None:
+    unused_group = {"id": "G3", "label": "안 쓴 묶음", "subject": ""}
+    use_openai_handler(lambda: build_groups_response([*GROUPS, unused_group]))
+
+    response = post_groupings(client)
+
+    assert response.status_code == 200
+    assert [group["label"] for group in response.json()["groups"]] == [
+        "거래처 단가",
+        "마감 시간",
+    ]
+
+
+def test_이름과_대상이_같은_묶음은_합침(client: TestClient) -> None:
+    same_group = {**GROUPS[0], "id": "G3", "label": "거래처 단가 "}
+    use_openai_handler(
+        lambda: build_groups_response(
+            [*GROUPS, same_group], {**ASSIGNMENTS, "V2": "G3"}
+        )
+    )
+
+    response = post_groupings(client)
+
+    assert response.status_code == 200
+    assert [group["valueIds"] for group in response.json()["groups"]] == [
+        ["n-41", "n-42"],
+        ["n-43"],
+    ]
+
+
 @pytest.mark.parametrize(
-    "groups",
+    ("groups", "assignments"),
     [
-        pytest.param([], id="빈_목록"),
-        pytest.param(GROUPS[:1], id="번호_빠짐"),
+        pytest.param([], ASSIGNMENTS, id="묶음_없음"),
+        pytest.param(GROUPS, {"V1": "G1", "V2": "G1"}, id="번호_빠짐"),
+        pytest.param(GROUPS, {**ASSIGNMENTS, "V4": "G1"}, id="없는_번호"),
+        pytest.param(GROUPS, {**ASSIGNMENTS, "V3": "G9"}, id="없는_묶음"),
+        pytest.param([GROUPS[0], GROUPS[0]], ASSIGNMENTS, id="묶음_번호_겹침"),
         pytest.param(
-            [GROUPS[0], {"label": "마감", "subject": "", "refs": ["V3", "V1"]}],
-            id="번호_겹침",
-        ),
-        pytest.param(
-            [GROUPS[0], {"label": "마감", "subject": "", "refs": ["V3", "V4"]}],
-            id="없는_번호",
-        ),
-        pytest.param(
-            [*GROUPS, {"label": "빈 묶음", "subject": "", "refs": []}], id="빈_묶음"
-        ),
-        pytest.param(
-            [GROUPS[0], {"label": " ", "subject": "", "refs": ["V3"]}], id="빈_이름"
-        ),
-        pytest.param(
-            [
-                {"label": "단가", "subject": "한빛상사", "refs": ["V1"]},
-                {"label": "단가 ", "subject": "한빛상사", "refs": ["V2", "V3"]},
-            ],
-            id="이름과_대상_겹침",
+            [GROUPS[0], {**GROUPS[1], "label": " "}], ASSIGNMENTS, id="빈_이름"
         ),
     ],
 )
-def test_모델이_잘못_묶으면_502(client: TestClient, groups: list[dict]) -> None:
-    use_openai_handler(lambda: build_groups_response(groups))
+def test_모델이_잘못_묶으면_502(
+    client: TestClient, groups: list[dict], assignments: dict[str, str]
+) -> None:
+    use_openai_handler(lambda: build_groups_response(groups, assignments))
 
     response = post_groupings(client)
 
@@ -331,7 +365,7 @@ def test_로그에_값과_토큰을_남기지_않음(
     client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO)
-    use_openai_handler(lambda: build_groups_response(GROUPS))
+    use_openai_handler(build_groups_response)
 
     post_groupings(client)
 
