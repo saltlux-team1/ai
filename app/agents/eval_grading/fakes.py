@@ -1,0 +1,43 @@
+"""키 없이 쓰는 평가 채점 (IAPI-009, FAKE_AI=true)."""
+
+from app.agents.eval_grading.models import GradingFact, to_grading_facts
+from app.core.security import InternalCall
+from app.schemas.eval_grading import (
+    FactJudgement,
+    FactKind,
+    GradeRequest,
+    GradeResponse,
+    Verdict,
+)
+
+
+class FakeGrader:
+    """사실 글자가 답에 있으면 맞음, 없으면 빠짐. 점수는 맞은 필수 사실 비율로 매긴다."""
+
+    async def grade(self, request: GradeRequest, call: InternalCall) -> GradeResponse:
+        judgements = [
+            _judge(fact, request.answer) for fact in to_grading_facts(request)
+        ]
+
+        return GradeResponse(
+            fact_judgements=judgements, score=_calculate_score(judgements), ai_calls=[]
+        )
+
+
+def _judge(fact: GradingFact, answer: str) -> FactJudgement:
+    is_included = fact.text.casefold() in answer.casefold()
+
+    return FactJudgement(
+        kind=fact.kind,
+        fact=fact.text,
+        verdict=Verdict.CORRECT if is_included else Verdict.MISSING,
+    )
+
+
+def _calculate_score(judgements: list[FactJudgement]) -> int:
+    required = [
+        judgement for judgement in judgements if judgement.kind is FactKind.REQUIRED
+    ]
+    correct_count = sum(judgement.verdict is Verdict.CORRECT for judgement in required)
+
+    return 1 + round(4 * correct_count / len(required))

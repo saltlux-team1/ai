@@ -13,10 +13,11 @@ from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from app.agents.betabot.context import BetaDeps, BetaSettings
 from app.agents.betabot.fakes import FakeBetaModel
 from app.agents.betabot.llm import ChatBetaModel, Pricing
-from app.agents.eval_grading.llm import JsonChat
+from app.agents.eval_grading.fakes import FakeGrader
+from app.agents.eval_grading.llm import OpenAiJsonChat
 from app.core.config import Settings, get_settings
 from app.services.embedding_service import EmbeddingService
-from app.services.eval_grading_service import FakeGrader, Grader, LlmGrader
+from app.services.eval_grading_service import Grader, LlmGrader
 from app.services.eval_record_service import (
     FakeRecorder,
     LangSmithRecorder,
@@ -179,7 +180,9 @@ def get_grader() -> Grader:
         return FakeGrader()
 
     return LlmGrader(
-        JsonChat(settings), settings.llm_retry_attempts, settings.llm_retry_wait_seconds
+        OpenAiJsonChat(settings),
+        settings.llm_retry_attempts,
+        settings.llm_retry_wait_seconds,
     )
 
 

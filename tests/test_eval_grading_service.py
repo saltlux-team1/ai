@@ -7,12 +7,15 @@ import httpx
 import openai
 import pytest
 
+from app.agents.eval_grading.fakes import FakeGrader
 from app.agents.eval_grading.llm import JsonReply, to_ai_error
+from app.agents.eval_grading.models import to_grading_facts
+from app.agents.eval_grading.prompts.messages import build_user_prompt
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.common import AiCall
 from app.schemas.eval_grading import FactKind, GradeRequest, Verdict
-from app.services.eval_grading_service import FakeGrader, LlmGrader, user_prompt
+from app.services.eval_grading_service import LlmGrader
 
 CALL = InternalCall(run_scope="scope", trace_id="trace-1")
 
@@ -102,7 +105,8 @@ def test_grades_facts_in_request_order():
 
 
 def test_prompt_numbers_required_then_optional_facts():
-    prompt = user_prompt(request())
+    req = request()
+    prompt = build_user_prompt(req, to_grading_facts(req))
     assert '"index": 0, "kind": "required", "fact": "재무팀 김 대리"' in prompt
     assert '"index": 2, "kind": "optional", "fact": "ERP 정산 메뉴"' in prompt
 
