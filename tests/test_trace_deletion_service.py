@@ -15,7 +15,7 @@ from app.core.config import Settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.trace_deletion import TraceDeletionRequest
-from app.services.trace_deletion import (
+from app.services.trace_deletion_service import (
     LangSmithTraceDeleter,
     LangSmithTraceStore,
     TracedRun,
