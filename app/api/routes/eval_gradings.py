@@ -1,4 +1,4 @@
-"""IAPI-009 평가 채점. Spring JOB-10 이 문항·검색 방식마다 부른다."""
+"""평가 채점 (IAPI-009). Spring JOB-10이 문항과 검색 방식마다 부른다."""
 
 from typing import Annotated
 

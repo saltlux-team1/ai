@@ -1,7 +1,6 @@
-"""IAPI-010 LangSmith 평가 기록 요청·응답 DTO.
+"""LangSmith 평가 기록 요청과 응답 DTO (IAPI-010).
 
-Spring JOB-10·JOB-11 이 평가 실행 하나가 끝난 뒤 확정한 결과를 그대로 보낸다
-(spring EvalAiDto.RecordRequest 와 같은 모양).
+Spring JOB-10과 JOB-11이 평가 실행 하나를 끝낸 뒤 확정한 결과를 그대로 보낸다.
 """
 
 from datetime import datetime
@@ -21,7 +20,7 @@ class RunPurpose(StrEnum):
 
 class RunSearchMode(StrEnum):
     GRAPH = "graph"
-    COMPARE = "compare"  # graph 와 vector 를 같은 문항으로 견줌
+    COMPARE = "compare"  # graph와 vector를 같은 문항으로 견줌
 
 
 class ItemSearchMode(StrEnum):
@@ -30,7 +29,7 @@ class ItemSearchMode(StrEnum):
 
 
 class ItemResult(StrEnum):
-    """eval_results.result. 기록은 모든 문항을 처리한 뒤에만 하므로 pending 은 없다."""
+    """eval_results.result. 기록은 모든 문항을 처리한 뒤에만 하므로 pending은 없다."""
 
     GRADED = "graded"
     ERROR = "error"
@@ -68,7 +67,7 @@ class RecordItem(RequestModel):
     expected_answer: str
     answer: str | None  # 답을 못 받은 오류 문항은 null
     result: ItemResult
-    score: int | None = Field(ge=1, le=5)  # graded 일 때만
+    score: int | None = Field(ge=1, le=5)  # graded일 때만
     fact_judgements: list[FactJudgement]
     evidence_spans: list[Span]  # 골든셋 정답 구간 사본
     evidence: list[Span]  # 검색한 조각 위치 (순위순)

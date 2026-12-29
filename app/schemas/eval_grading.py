@@ -1,4 +1,4 @@
-"""IAPI-009 평가 채점 요청·응답 DTO."""
+"""평가 채점 요청과 응답 DTO (IAPI-009)."""
 
 from enum import StrEnum
 from typing import Annotated

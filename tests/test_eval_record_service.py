@@ -13,7 +13,7 @@ from app.services.eval_record_service import (
     ExistingRecord,
     LangSmithRecorder,
     build_runs,
-    item_run_id,
+    create_item_run_id,
 )
 from app.shared.langsmith_errors import to_langsmith_error
 
@@ -180,7 +180,7 @@ def test_build_runs_keeps_values_and_stable_ids():
     assert [r["id"] for r in runs] == [r["id"] for r in again]
     root, graph, vector = runs
     assert root["dotted_order"] == "20261214T010000000000Z" + str(RECORD_ID)
-    assert graph["id"] == str(item_run_id(RECORD_ID, req.items[0]))
+    assert graph["id"] == str(create_item_run_id(RECORD_ID, req.items[0]))
     assert graph["dotted_order"].startswith(root["dotted_order"] + ".")
     assert graph["start_time"] < vector["start_time"]  # 요청 순서 유지
     assert root["session_name"] == "nagalge-eval"

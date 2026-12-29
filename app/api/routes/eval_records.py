@@ -1,4 +1,4 @@
-"""IAPI-010 LangSmith 평가 기록. Spring JOB-10(처음)·JOB-11(다시 시도)이 실행마다 한 번 부른다."""
+"""LangSmith 평가 기록 (IAPI-010). Spring JOB-10(처음)과 JOB-11(다시 시도)이 부른다."""
 
 from typing import Annotated
 
