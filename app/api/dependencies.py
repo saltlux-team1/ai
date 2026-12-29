@@ -18,8 +18,12 @@ from app.agents.alphabot.models import Pricing as AlphaPricing
 from app.agents.betabot.context import BetaDeps, BetaSettings
 from app.agents.betabot.fakes import FakeBetaModel
 from app.agents.betabot.llm import ChatBetaModel, Pricing
+from app.agents.latest_grouping.fakes import FakeValueGrouper
+from app.agents.latest_grouping.llm import ChatValueGrouper
+from app.agents.latest_grouping.models import Pricing as GroupingPricing
 from app.core.config import Settings, get_settings
 from app.services.embedding_service import EmbeddingService
+from app.services.latest_grouping_service import LatestGroupingService
 from app.services.trace_deletion_service import (
     FakeTraceDeleter,
     LangSmithTraceDeleter,
@@ -104,6 +108,47 @@ def get_embedding_service() -> EmbeddingService:
         _get_openai_embedder() if settings.openai_api_key else None,
         timeout_seconds=settings.embedding_timeout_seconds,
         usd_per_mtok=settings.openai_embedding_usd_per_mtok,
+    )
+
+
+# ====================================
+# 최신본 그룹 나누기
+# ====================================
+
+
+@cache
+def _get_chat_grouper() -> ChatValueGrouper:
+    settings = get_settings()
+    llm = ChatOpenAI(
+        model=settings.openai_model,
+        api_key=settings.openai_api_key,
+        # 값이 많으면 답이 길어 공통 제한(30초)을 쓰지 않는다. 재시도는 Spring이 한다
+        timeout=settings.latest_grouping_timeout_seconds,
+        max_retries=0,
+    )
+
+    return ChatValueGrouper(
+        llm,
+        model_name=settings.openai_model,
+        pricing=GroupingPricing(
+            input=settings.openai_price_input,
+            cached_input=settings.openai_price_cached_input,
+            output=settings.openai_price_output,
+        ),
+    )
+
+
+def get_latest_grouping_service() -> LatestGroupingService:
+    settings = get_settings()
+    timeout_seconds = settings.latest_grouping_timeout_seconds
+    if settings.fake_ai:
+        return LatestGroupingService(
+            FakeValueGrouper(), timeout_seconds=timeout_seconds
+        )
+
+    return LatestGroupingService(
+        _get_chat_grouper() if settings.openai_api_key else None,
+        timeout_seconds=timeout_seconds,
     )
 
 

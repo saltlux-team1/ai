@@ -2,7 +2,7 @@
 
 AI 서버(FastAPI)에 필요한 기능이 구현됐는지 담당자별로 확인하는 문서다.
 
-- **마지막 확인:** 2026-12-28, GitHub에 올라온 모든 브랜치 (그날 16:23에 받은 상태)
+- **마지막 확인:** 2026-12-28, GitHub에 올라온 모든 브랜치 (그날 16:23에 받은 상태). IAPI-003만 2026-12-29에 다시 확인
 - **기준:** 팀 API 명세(12/24 판)의 서버 간 API와 담당자
 - **주의:** 각자 PC에만 있는 코드는 반영하지 않았다. 코드와 테스트가 있는지만 봤고 테스트를 돌려 보지는 않았다.
 
@@ -19,7 +19,7 @@ AI 서버(FastAPI)에 필요한 기능이 구현됐는지 담당자별로 확인
 |---|---|---|---|---|---|
 | IAPI-001 | 임베딩 만들기 | ParkChanwong | 완료 | `material/main` | O |
 | IAPI-002 | 그래프 추출 | seyoung-commits | 구현됨 | `knowledge/main` | O |
-| IAPI-003 | 최신본 그룹 나누기 | ParkChanwong | 시작 전 | | |
+| IAPI-003 | 최신본 그룹 나누기 | ParkChanwong | 완료 | `material/main` | X |
 | IAPI-004 | AI 초안 쓰기 | suyoungbang | 구현됨 | `alphabot/main` | X |
 | IAPI-005 | 보완 질문 만들기 | suyoungbang | 구현됨 | `alphabot/main` | X |
 | IAPI-006 | 패키지 지침 파일 쓰기 | kodonghui | 시작 전 | | |
@@ -30,7 +30,7 @@ AI 서버(FastAPI)에 필요한 기능이 구현됐는지 담당자별로 확인
 | IAPI-011 | AI 호출 전문과 LangSmith 기록 삭제 | jisuk-ssi | 구현됨 | `close/main` | X |
 | IAPI-012 | 근거 찾기 (Spring이 제공, AI 서버가 호출) | Kdoby | 완료 (호출하는 쪽) | `betabot/main` | O |
 
-AI 서버가 제공하는 API 11개 중 완료 2개, 구현됨 6개, 시작 전 3개
+AI 서버가 제공하는 API 11개 중 완료 3개, 구현됨 6개, 시작 전 2개
 
 ---
 
@@ -78,10 +78,10 @@ AI 서버가 제공하는 API 11개 중 완료 2개, 구현됨 6개, 시작 전 
 
 ### IAPI-003 최신본 그룹 나누기 `POST /internal/v1/latest-groupings`
 
-- [ ] 요청과 응답 DTO, 라우트
-- [ ] 같은 항목을 가리키는 값끼리 묶기
-- [ ] 모델 출력 검증, 전체 시간 제한
-- [ ] 테스트
+- [x] 요청과 응답 DTO, 라우트
+- [x] 같은 항목을 가리키는 값끼리 묶기
+- [x] 모델 출력 검증, 전체 시간 제한
+- [x] 테스트
 
 ## seyoung-commits
 
