@@ -10,7 +10,6 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.core.config import Settings, get_settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.common import AiCall
@@ -175,12 +174,3 @@ class FakeGrader:
         return GradeResponse(
             fact_judgements=judgements, score=1 + round(4 * ratio), ai_calls=[]
         )
-
-
-def get_grader() -> Grader:
-    settings: Settings = get_settings()
-    if settings.fake_ai:
-        return FakeGrader()
-    return LlmGrader(
-        JsonChat(settings), settings.llm_retry_attempts, settings.llm_retry_wait_seconds
-    )

@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 from uuid import UUID, uuid5
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
 from app.schemas.eval_record import RecordItem, RecordRequest, RecordResponse
@@ -317,21 +317,3 @@ class LangSmithStore:
                 ErrorCode.LANGSMITH_UNAVAILABLE, "기록 주소가 비어 있음"
             )
         return res.url
-
-
-_store: LangSmithStore | None = None
-
-
-def get_recorder() -> Recorder:
-    settings = get_settings()
-    if settings.langsmith_api_key is None and settings.fake_ai:
-        return FakeRecorder()
-    global _store
-    if _store is None:  # 클라이언트·프로젝트 ID 를 재사용한다
-        _store = LangSmithStore(settings)
-    return LangSmithRecorder(
-        _store,
-        settings.langsmith_eval_project,
-        settings.langsmith_timeout_seconds,
-        settings.langsmith_poll_seconds,
-    )

@@ -4,9 +4,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from app.api.dependencies import get_recorder
 from app.core.security import InternalCall, require_backend_call
 from app.schemas.eval_record import RecordRequest, RecordResponse
-from app.services.eval_record_service import Recorder, get_recorder
+from app.services.eval_record_service import Recorder
 
 router = APIRouter(tags=["평가"])
 

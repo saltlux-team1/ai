@@ -4,9 +4,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from app.api.dependencies import get_grader
 from app.core.security import InternalCall, require_backend_call
 from app.schemas.eval_grading import GradeRequest, GradeResponse
-from app.services.eval_grading_service import Grader, get_grader
+from app.services.eval_grading_service import Grader
 
 router = APIRouter(tags=["평가"])
 

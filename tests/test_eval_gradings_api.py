@@ -3,10 +3,11 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.dependencies import get_grader
 from app.core.config import get_settings
 from app.core.exceptions import AiServerError, ErrorCode
 from app.main import app
-from app.services.eval_grading_service import LlmGrader, get_grader
+from app.services.eval_grading_service import LlmGrader
 from tests.test_eval_grading_service import GOOD, StubChat
 
 URL = "/internal/v1/eval-gradings"
