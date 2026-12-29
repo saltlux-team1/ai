@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     app_env: str = "local"  # local | dev | prod
     log_level: str = "INFO"
     fake_ai: bool = False
+    iapi_012_smoke: bool = False  # 가짜 모델로 Spring 검색 호출 확인 (FAKE_AI=true)
 
     # 서버 간 인증
     backend_service_token: SecretStr | None = None  # Spring → AI 서버
@@ -35,6 +36,12 @@ class Settings(BaseSettings):
     openai_timeout_seconds: float = 30.0
     llm_retry_attempts: int = 2
     llm_retry_wait_seconds: float = 1.0
+    # 호출 비용 계산용 단가 (USD / 100만 토큰). 모델을 바꾸면 같이 고친다
+    openai_input_usd_per_mtok: float = 0.0
+    openai_output_usd_per_mtok: float = 0.0
+
+    # 채점기 실험 (judge/). 모델과 설정은 app/schemas/eval_judge.py에 고정돼 있다
+    anthropic_api_key: SecretStr | None = None
 
     # 베타봇 (IAPI-007)
     beta_question_max_chars: int = 1000  # 질문 길이 상한 (구현 담당자가 정함, C-37)
@@ -49,6 +56,9 @@ class Settings(BaseSettings):
     beta_max_completion_tokens: int = 4096
     evidence_timeout_seconds: float = 2.0  # IAPI-012 시간 제한 (검토값)
 
+    # 알파봇 (IAPI-004, IAPI-005)
+    alpha_timeout_seconds: float = 55.0  # 요청 전체 제한 (Spring 60초보다 짧게)
+
     # OpenAI 가격 (1M 토큰당 USD, costUsd 계산용. 모르면 0)
     openai_price_input: float = 0.0
     openai_price_cached_input: float = 0.0
@@ -61,6 +71,12 @@ class Settings(BaseSettings):
     langsmith_tracing: bool = False
     langsmith_api_key: SecretStr | None = None
     langsmith_project: str = "nagalge-ai"
+    langsmith_endpoint: str = "https://api.smith.langchain.com"
+    # IAPI-010 평가 기록
+    langsmith_eval_project: str = "nagalge-eval"
+    # LangSmith 작업 한 번 전체 시간 제한. Spring 읽기 제한(60초)보다 짧게
+    langsmith_timeout_seconds: float = 30.0
+    langsmith_poll_seconds: float = 1.0  # 보낸 기록이 조회되는지 확인하는 간격
 
     @field_validator(
         "backend_service_token",
@@ -68,6 +84,7 @@ class Settings(BaseSettings):
         "run_scope_secret",
         "graph_extraction_scope_secret",
         "openai_api_key",
+        "anthropic_api_key",
         "reranker_api_key",
         "langsmith_api_key",
         "beta_rerank_min_score",

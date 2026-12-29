@@ -22,8 +22,14 @@ from app.api.dependencies import get_beta_deps
 from app.core.config import get_settings
 from app.main import app
 from app.schemas.beta_answer import Verdict
+from app.schemas.common import EvidenceKind, EvidenceRef
 from app.shared.embedding import FakeEmbedder
-from app.shared.evidence_client import FakeEvidenceClient
+from app.shared.evidence_client import (
+    Candidate,
+    FakeEvidenceClient,
+    Source,
+    SourceKind,
+)
 from app.shared.reranker import FakeReranker
 
 URL = "/internal/v1/beta-answers"
@@ -256,6 +262,96 @@ def test_앞_대화는_최근_것만_넣음(ask):
     assert [t.question for t in model.history_seen] == [
         f"q{i}" for i in range(10 - max_turns, 10)
     ]
+
+
+# ====================================
+# 검색 근거 목록 (평가용)
+# ====================================
+
+
+class ScriptedEvidenceClient(FakeEvidenceClient):
+    """검색할 때마다 정해 둔 후보를 차례로 돌려준다."""
+
+    def __init__(self, *results: list[Candidate]) -> None:
+        self.results = list(results)
+
+    async def search(self, query, *, run_scope, trace_id):
+        return self.results.pop(0)
+
+
+def chunk(chunk_id: str, score: float) -> Candidate:
+    return Candidate(
+        evidence=EvidenceRef(kind=EvidenceKind.CHUNK, id=chunk_id),
+        text="단가는 1,200원이다.",
+        source=Source(kind=SourceKind.MATERIAL),
+        score=score,
+        doc_id="15",
+        start_char=800,
+        end_char=1600,
+    )
+
+
+def approved_item(item_id: str, score: float) -> Candidate:
+    return Candidate(
+        evidence=EvidenceRef(kind=EvidenceKind.APPROVED_ITEM, id=item_id),
+        text="단가: 1,200원",
+        source=Source(kind=SourceKind.APPROVED),
+        score=score,
+    )
+
+
+def retrieved_ids(res):
+    return [e["id"] for e in res["retrievedEvidence"]]
+
+
+def test_검색_근거는_답에_쓰지_않은_것도_순위순으로_위치와_함께_줌(ask):
+    evidence = ScriptedEvidenceClient(
+        [approved_item("31", 0.9), chunk("7002", 0.8), chunk("7001", 0.7)]
+    )
+    model = ScriptedModel(AnswerDraft(Verdict.ANSWERED, "1,200원", ["chunk:7002"]))
+
+    res = ask(use=dataclasses.replace(deps(model=model), evidence=evidence))
+
+    location = {"docId": "15", "startChar": 800, "endChar": 1600}
+    no_location = {"docId": None, "startChar": None, "endChar": None}
+    assert res["evidence"] == [{"kind": "chunk", "id": "7002"}]
+    assert res["retrievedEvidence"] == [
+        {"kind": "approved_item", "id": "31", **no_location},
+        {"kind": "chunk", "id": "7002", **location},
+        {"kind": "chunk", "id": "7001", **location},
+    ]
+
+
+def test_두_번_검색하면_차례로_잇고_중복은_먼저_나온_것만_남김(ask):
+    evidence = ScriptedEvidenceClient(
+        [chunk("1", 0.5), chunk("2", 0.4)],
+        [chunk("3", 0.9), chunk("1", 0.8)],
+    )
+    model = ScriptedModel(
+        SearchRequest("다른 말"),
+        AnswerDraft(Verdict.ANSWERED, "1,200원", ["chunk:3"]),
+    )
+
+    res = ask(use=dataclasses.replace(deps(model=model), evidence=evidence))
+
+    assert retrieved_ids(res) == ["1", "2", "3"]
+
+
+def test_모름이어도_검색_근거는_비우지_않음(ask):
+    evidence = ScriptedEvidenceClient([chunk("7002", 0.8)])
+    model = ScriptedModel(AnswerDraft(Verdict.UNKNOWN, None, []))
+
+    res = ask(use=dataclasses.replace(deps(model=model), evidence=evidence))
+
+    assert res["verdict"] == "unknown"
+    assert res["evidence"] == []
+    assert retrieved_ids(res) == ["7002"]
+
+
+def test_업무_밖이면_검색_근거가_빈_목록(ask):
+    res = ask(use=deps(model=OutOfScopeModel()))
+
+    assert res["retrievedEvidence"] == []
 
 
 # ====================================
