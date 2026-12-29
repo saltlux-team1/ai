@@ -14,10 +14,3 @@ def validate_groups(groups: list[ValueGroup], refs: list[str]) -> None:
 
     if any(not group.refs or not group.label for group in groups):
         raise AiServerError(ErrorCode.AI_OUTPUT_INVALID, detail="빈 묶음이나 빈 이름")
-
-    # latest_items는 건마다 항목 이름과 대상이 같은 행을 하나만 저장할 수 있다
-    names = {(group.label, group.subject) for group in groups}
-    if len(names) != len(groups):
-        raise AiServerError(
-            ErrorCode.AI_OUTPUT_INVALID, detail="항목 이름과 대상이 같은 묶음"
-        )
