@@ -70,7 +70,7 @@ class Settings(BaseSettings):
     langsmith_endpoint: str = "https://api.smith.langchain.com"
     # IAPI-010 평가 기록
     langsmith_eval_project: str = "nagalge-eval"
-    # 기록 한 번 전체 시간 제한. Spring 읽기 제한(60초)보다 짧게
+    # LangSmith 작업 한 번 전체 시간 제한. Spring 읽기 제한(60초)보다 짧게
     langsmith_timeout_seconds: float = 30.0
     langsmith_poll_seconds: float = 1.0  # 보낸 기록이 조회되는지 확인하는 간격
 
