@@ -1,4 +1,4 @@
-"""IAPI-011 건의 LangSmith 기록 삭제. Spring JOB-09 가 건을 닫은 뒤 부른다."""
+"""건의 LangSmith 기록 삭제 (IAPI-011). Spring JOB-09가 건을 닫은 뒤 부른다."""
 
 from typing import Annotated
 

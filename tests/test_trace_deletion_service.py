@@ -35,7 +35,7 @@ class FakeStore:
         self.error = error
         self.delay = delay
 
-    async def candidates(self, scope):
+    async def find_candidates(self, scope):
         await asyncio.sleep(self.delay)
         for run in self.runs:
             yield run
