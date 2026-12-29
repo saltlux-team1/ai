@@ -1,4 +1,4 @@
-"""IAPI-011 POST /internal/v1/trace-deletions API 테스트."""
+"""POST /internal/v1/trace-deletions API 테스트 (IAPI-011)."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -46,7 +46,7 @@ def use(store: FakeStore, timeout: float = 5.0) -> FakeStore:
     return store
 
 
-def test_deletes_and_repeating_is_safe(client):
+def test_지운_수를_주고_반복해도_안전하다(client):
     use(FakeStore([TracedRun("t1", MINE), TracedRun("t2", MINE)]))
     first = client.post(URL, json=BODY, headers=HEADERS)
     assert first.status_code == 200
@@ -72,7 +72,7 @@ def test_deletes_and_repeating_is_safe(client):
         (FakeStore(delay=5), 0.05, 504, "LANGSMITH_TIMEOUT"),
     ],
 )
-def test_langsmith_errors(client, store, timeout, status, code):
+def test_LangSmith_장애면_명세_오류_코드(client, store, timeout, status, code):
     use(store, timeout)
     res = client.post(URL, json=BODY, headers=HEADERS)
     assert res.status_code == status
@@ -80,13 +80,13 @@ def test_langsmith_errors(client, store, timeout, status, code):
     assert res.json()["retryable"] is True
 
 
-def test_no_langsmith_key_is_unavailable(client):
+def test_LangSmith_키가_없으면_503(client):
     res = client.post(URL, json=BODY, headers=HEADERS)
     assert res.status_code == 503
     assert res.json()["businessCode"] == "LANGSMITH_UNAVAILABLE"
 
 
-def test_fake_ai_without_key_returns_zero(client, monkeypatch):
+def test_가짜_모드면_키_없이_0(client, monkeypatch):
     monkeypatch.setenv("FAKE_AI", "true")
     get_settings.cache_clear()
     res = client.post(URL, json=BODY, headers=HEADERS)
@@ -102,7 +102,7 @@ def test_fake_ai_without_key_returns_zero(client, monkeypatch):
         ("X-Trace-Id", " ", 422, "INVALID_REQUEST"),
     ],
 )
-def test_guards(client, header, value, status, code):
+def test_헤더가_틀리면_지우지_않는다(client, header, value, status, code):
     store = use(FakeStore([TracedRun("t", MINE)]))
     res = client.post(URL, json=BODY, headers=HEADERS | {header: value})
     assert res.status_code == status
@@ -119,7 +119,7 @@ def test_guards(client, header, value, status, code):
         (BODY | {"all": True}, "INVALID_REQUEST"),
     ],
 )
-def test_invalid_body(client, body, code):
+def test_본문이_틀리면_422(client, body, code):
     store = use(FakeStore([TracedRun("t", MINE)]))
     res = client.post(URL, json=body, headers=HEADERS)
     assert res.status_code == 422

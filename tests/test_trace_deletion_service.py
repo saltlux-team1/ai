@@ -1,4 +1,4 @@
-"""IAPI-011 LangSmith 기록 삭제 서비스 테스트.
+"""LangSmith 기록 삭제 서비스 테스트 (IAPI-011).
 
 삭제 규칙은 가짜 저장소로, LangSmith 요청 모양은 진짜 SDK 를 로컬 가짜 서버에 붙여 확인한다.
 """
@@ -52,7 +52,7 @@ def delete(store, timeout=5.0) -> int:
     return asyncio.run(deleter.delete(REQ, CALL)).deleted_count
 
 
-def test_deletes_only_when_company_and_handover_both_match():
+def test_회사와_건이_모두_맞는_기록만_지운다():
     store = FakeStore(
         [
             TracedRun("mine", MINE),
@@ -66,12 +66,12 @@ def test_deletes_only_when_company_and_handover_both_match():
     assert store.batches == [["mine"]]
 
 
-def test_numeric_metadata_matches():
+def test_metadata가_숫자여도_지운다():
     store = FakeStore([TracedRun("t", {"companyId": 1, "handoverId": 2})])
     assert delete(store) == 1
 
 
-def test_counts_a_trace_once_even_with_many_runs():
+def test_런이_여러_개인_트레이스는_한_번만_센다():
     store = FakeStore(
         [TracedRun("t1", MINE), TracedRun("t1", MINE), TracedRun("t2", MINE)]
     )
@@ -79,26 +79,26 @@ def test_counts_a_trace_once_even_with_many_runs():
     assert store.batches == [["t1", "t2"]]
 
 
-def test_splits_into_batches_of_1000():
+def test_천_개씩_나눠_지운다():
     store = FakeStore([TracedRun(f"t{i}", MINE) for i in range(2001)])
     assert delete(store) == 2001
     assert [len(b) for b in store.batches] == [1000, 1000, 1]
 
 
-def test_repeating_finds_nothing_left():
+def test_다시_부르면_지울_것이_없다():
     store = FakeStore([TracedRun("t", MINE)])
     assert delete(store) == 1
     assert delete(store) == 0
     assert len(store.batches) == 1  # 지울 것이 없으면 삭제를 부르지 않는다
 
 
-def test_timeout():
+def test_제한_시간을_넘기면_LANGSMITH_TIMEOUT():
     with pytest.raises(AiServerError) as e:
         delete(FakeStore(delay=5), timeout=0.05)
     assert e.value.code is ErrorCode.LANGSMITH_TIMEOUT
 
 
-def test_delete_failure_is_raised():
+def test_삭제가_실패하면_오류를_그대로_던진다():
     error = AiServerError(ErrorCode.LANGSMITH_UNAVAILABLE)
     with pytest.raises(AiServerError) as e:
         delete(FakeStore([TracedRun("t", MINE)], error=error))
@@ -174,7 +174,7 @@ def langsmith():
     fake.server.server_close()
 
 
-def test_sdk_reads_all_pages_and_deletes_by_trace_id(langsmith):
+def test_모든_쪽을_읽고_trace_id로_지운다(langsmith):
     assert delete(langsmith.store(), timeout=20) == 2
     assert langsmith.deletes == [{"session_id": PROJECT_ID, "trace_ids": [T1, T2]}]
 
@@ -189,14 +189,14 @@ def test_sdk_reads_all_pages_and_deletes_by_trace_id(langsmith):
     )
 
 
-def test_sdk_missing_project_means_nothing_to_delete(langsmith):
+def test_프로젝트가_없으면_지우지_않는다(langsmith):
     langsmith.projects = [{"id": PROJECT_ID, "name": "nagalge-ai-old"}]
     assert delete(langsmith.store(), timeout=20) == 0
     assert langsmith.queries == []
     assert langsmith.deletes == []
 
 
-def test_sdk_rejected_delete_is_unavailable(langsmith):
+def test_삭제를_거절당하면_LANGSMITH_UNAVAILABLE(langsmith):
     langsmith.delete_status = 403  # 키에 삭제 권한이 없을 때
     with pytest.raises(AiServerError) as e:
         delete(langsmith.store(), timeout=20)
