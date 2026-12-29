@@ -4,9 +4,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from app.api.dependencies import get_embedding_service
 from app.core.security import InternalCall, require_backend_call
 from app.schemas.embedding import EmbeddingRequest, EmbeddingResponse
-from app.services.embedding_service import EmbeddingService, get_embedding_service
+from app.services.embedding_service import EmbeddingService
 
 router = APIRouter(tags=["임베딩"])
 
