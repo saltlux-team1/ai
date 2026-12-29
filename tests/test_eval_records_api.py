@@ -115,6 +115,16 @@ def test_본문이_틀리면_422(client, path, value):
     assert res.json()["businessCode"] == "INVALID_REQUEST"
 
 
+def test_위치가_없는_검색_근거도_순위_자리에_받는다(client):
+    use(FakeStore())
+    body = copy.deepcopy(BODY)
+    body["items"][0]["evidence"].insert(
+        0, {"doc_id": None, "start_char": None, "end_char": None}
+    )
+    res = client.post(URL, json=body, headers=HEADERS)
+    assert res.status_code == 200
+
+
 def test_범위가_없으면_GRAPH_SCOPE_REQUIRED(client):
     use(FakeStore())
     body = {k: v for k, v in BODY.items() if k != "scope"}
