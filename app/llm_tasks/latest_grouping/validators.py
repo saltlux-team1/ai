@@ -1,7 +1,7 @@
 """모델이 나눈 묶음 검사. 외부 호출이 없는 함수만 둔다."""
 
-from app.agents.latest_grouping.models import ValueGroup
 from app.core.exceptions import AiServerError, ErrorCode
+from app.llm_tasks.latest_grouping.models import ValueGroup
 
 
 def validate_groups(groups: list[ValueGroup], refs: list[str]) -> None:

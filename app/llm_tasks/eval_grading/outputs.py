@@ -4,8 +4,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.agents.eval_grading.models import GradingFact
 from app.core.exceptions import AiServerError, ErrorCode
+from app.llm_tasks.eval_grading.models import GradingFact
 from app.schemas.eval_grading import FactJudgement, Verdict
 
 

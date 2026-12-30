@@ -5,12 +5,15 @@ from collections.abc import Callable
 
 from langchain_core.messages import AIMessage, BaseMessage
 
-from app.agents.graph_extraction.fakes import extract_fixture_facts
-from app.agents.graph_extraction.llm import GraphExtractionModel
-from app.agents.graph_extraction.outputs import ModelExtraction, validate_model_facts
-from app.agents.graph_extraction.prompts.messages import PROMPT_VERSION, build_messages
 from app.core.config import Settings
 from app.core.exceptions import AiServerError, ErrorCode
+from app.llm_tasks.graph_extraction.fakes import extract_fixture_facts
+from app.llm_tasks.graph_extraction.llm import GraphExtractionModel
+from app.llm_tasks.graph_extraction.outputs import ModelExtraction, validate_model_facts
+from app.llm_tasks.graph_extraction.prompts.messages import (
+    PROMPT_VERSION,
+    build_messages,
+)
 from app.schemas.common import AiCall
 from app.schemas.graph_extraction import GraphExtractionRequest, GraphExtractionResponse
 from app.shared.ai_calls import Stopwatch, ai_call

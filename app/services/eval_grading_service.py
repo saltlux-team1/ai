@@ -7,24 +7,24 @@ import asyncio
 import logging
 from typing import Protocol
 
-from app.agents.eval_grading.llm import (
+from app.core.exceptions import AiServerError, ErrorCode
+from app.core.security import InternalCall
+from app.llm_tasks.eval_grading.llm import (
     RESULT_OUTPUT_INVALID,
     RESULT_SUCCESS,
     JsonChat,
     JsonReply,
 )
-from app.agents.eval_grading.models import to_grading_facts
-from app.agents.eval_grading.outputs import (
+from app.llm_tasks.eval_grading.models import to_grading_facts
+from app.llm_tasks.eval_grading.outputs import (
     to_fact_judgements,
     validate_grading_output,
 )
-from app.agents.eval_grading.prompts.messages import (
+from app.llm_tasks.eval_grading.prompts.messages import (
     PROMPT_VERSION,
     SYSTEM_PROMPT,
     build_user_prompt,
 )
-from app.core.exceptions import AiServerError, ErrorCode
-from app.core.security import InternalCall
 from app.schemas.common import AiCall
 from app.schemas.eval_grading import EvalGradingRequest, EvalGradingResponse
 

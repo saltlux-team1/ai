@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from app.agents.eval_grading.models import GradingFact
+from app.llm_tasks.eval_grading.models import GradingFact
 from app.schemas.eval_grading import EvalGradingRequest
 
 # 지시문 파일 이름이자 aiCalls의 promptVersion. 지시문을 바꾸면 함께 올린다

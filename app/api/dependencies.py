@@ -18,13 +18,13 @@ from app.agents.alphabot.models import Pricing as AlphaPricing
 from app.agents.betabot.context import BetaDeps, BetaSettings
 from app.agents.betabot.fakes import FakeBetaModel
 from app.agents.betabot.llm import ChatBetaModel, Pricing
-from app.agents.eval_grading.fakes import FakeGrader
-from app.agents.eval_grading.llm import OpenAiJsonChat
-from app.agents.graph_extraction.llm import get_graph_extraction_model
-from app.agents.latest_grouping.fakes import FakeValueGrouper
-from app.agents.latest_grouping.llm import ChatValueGrouper
-from app.agents.latest_grouping.models import Pricing as GroupingPricing
 from app.core.config import Settings, get_settings
+from app.llm_tasks.eval_grading.fakes import FakeGrader
+from app.llm_tasks.eval_grading.llm import OpenAiJsonChat
+from app.llm_tasks.graph_extraction.llm import get_graph_extraction_model
+from app.llm_tasks.latest_grouping.fakes import FakeValueGrouper
+from app.llm_tasks.latest_grouping.llm import ChatValueGrouper
+from app.llm_tasks.latest_grouping.models import Pricing as GroupingPricing
 from app.services.embedding_service import EmbeddingService
 from app.services.eval_grading_service import Grader, LlmGrader
 from app.services.eval_record_service import (
