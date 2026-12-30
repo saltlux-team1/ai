@@ -6,8 +6,8 @@ from typing import Protocol, cast
 from langchain_core.messages import BaseMessage
 from langchain_openai import ChatOpenAI
 
-from app.agents.graph_extraction.outputs import ModelExtraction
 from app.core.config import get_settings
+from app.llm_tasks.graph_extraction.outputs import ModelExtraction
 
 
 class GraphExtractionModel(Protocol):

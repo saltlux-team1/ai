@@ -7,12 +7,12 @@
 import asyncio
 import logging
 
-from app.agents.latest_grouping.llm import ValueGrouper
-from app.agents.latest_grouping.models import GroupingResult, LlmUsage, NumberedValue
-from app.agents.latest_grouping.prompts.messages import GROUPING_VERSION
-from app.agents.latest_grouping.validators import validate_groups
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
+from app.llm_tasks.latest_grouping.llm import ValueGrouper
+from app.llm_tasks.latest_grouping.models import GroupingResult, LlmUsage, NumberedValue
+from app.llm_tasks.latest_grouping.prompts.messages import GROUPING_VERSION
+from app.llm_tasks.latest_grouping.validators import validate_groups
 from app.schemas.common import AiCall
 from app.schemas.latest_grouping import (
     LatestGroup,

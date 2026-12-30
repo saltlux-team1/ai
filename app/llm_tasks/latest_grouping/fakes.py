@@ -1,6 +1,6 @@
 """값 묶기 가짜 구현. FAKE_AI와 테스트에서 쓴다."""
 
-from app.agents.latest_grouping.models import (
+from app.llm_tasks.latest_grouping.models import (
     GroupingResult,
     LlmUsage,
     NumberedValue,

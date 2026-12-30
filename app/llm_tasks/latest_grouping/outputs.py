@@ -4,8 +4,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, create_model
 
-from app.agents.latest_grouping.models import ValueGroup
 from app.core.exceptions import AiServerError, ErrorCode
+from app.llm_tasks.latest_grouping.models import ValueGroup
 
 
 class _ModelOutput(BaseModel):

@@ -7,13 +7,13 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 
-from app.agents.graph_extraction.outputs import (
+from app.api import dependencies
+from app.core.config import get_settings
+from app.llm_tasks.graph_extraction.outputs import (
     ModelExtraction,
     ModelFact,
     ModelMetadata,
 )
-from app.api import dependencies
-from app.core.config import get_settings
 from app.main import app
 from app.services import graph_extraction_service as graph_extraction
 

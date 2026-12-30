@@ -11,19 +11,19 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import Runnable
 from pydantic import ValidationError
 
-from app.agents.latest_grouping.models import (
+from app.core.exceptions import AiServerError, ErrorCode
+from app.llm_tasks.latest_grouping.models import (
     GroupingResult,
     LlmUsage,
     NumberedValue,
     Pricing,
 )
-from app.agents.latest_grouping.outputs import (
+from app.llm_tasks.latest_grouping.outputs import (
     GroupingOutput,
     create_output_type,
     to_value_groups,
 )
-from app.agents.latest_grouping.prompts.messages import build_grouping_messages
-from app.core.exceptions import AiServerError, ErrorCode
+from app.llm_tasks.latest_grouping.prompts.messages import build_grouping_messages
 from app.shared.retry import to_ai_error
 
 TOKENS_PER_PRICE_UNIT = 1_000_000  # 단가는 1M 토큰 기준이다

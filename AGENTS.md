@@ -43,18 +43,19 @@ uv add <패키지>                             # pyproject.toml과 uv.lock을 �
 | `app/schemas/` | 내부 API 요청과 응답 DTO | 외부 호출, 업무 판단 |
 | `app/services/` | 기능 하나의 흐름, 전체 시간 제한, 응답 변환 | HTTP 헤더 해석, 프롬프트 작성 |
 | `app/agents/<봇>/` | 그래프, 프롬프트, 도구, 모델 출력 검증 | FastAPI 사용, 다른 봇 import |
+| `app/llm_tasks/<작업>/` | 그래프 없이 LLM을 부르는 작업의 프롬프트, 호출, 모델 출력 검증 | FastAPI와 LangGraph 사용, 다른 작업 import |
 | `app/shared/` | 두 기능 이상이 쓰는 클라이언트와 도우미 | 특정 기능만의 규칙 |
 | `app/core/` | 설정, 인증, 공통 오류 | 업무 처리 |
 
-- 호출 방향은 `routes → services → agents → shared`다. 거꾸로 import하지 않는다.
+- 호출 방향은 `routes → services → agents 또는 llm_tasks → shared`다. 거꾸로 import하지 않는다.
+- `agents`와 `llm_tasks`는 서로 import하지 않는다.
 - `schemas`와 `core`는 어디서든 쓸 수 있지만, 이 둘은 위 계층을 import하지 않는다.
 - 한 기능만 쓰는 코드는 그 기능 안에 둔다. 두 번째로 쓰는 곳이 생기면 `shared`로 옮긴다.
 - `__init__.py`에는 import만 둔다. 함수, 클래스, 상수를 만들지 않는다.
 
 ### 에이전트 폴더
 
-LLM을 한 번만 부르면 그래프를 만들지 않고 `services/`에서 `llm.py`를 부른다.
-분기, 반복, 도구 호출이 있을 때만 LangGraph를 쓴다. 아래에서 필요한 파일만 만든다.
+분기, 반복, 도구 호출이 있을 때만 `agents/`에 두고 LangGraph를 쓴다. 아래에서 필요한 파일만 만든다.
 
 ```text
 agents/<봇>/
@@ -80,6 +81,24 @@ agents/<봇>/
 - 모델이 고르는 도구는 `tools.py`에 `@tool`로 모으고 `ToolNode`로 실행한다.
 - 코드가 반드시 실행하는 단계는 도구가 아니라 노드로 만든다. 둘 다 필요하면 노드가 실행하고 `tools.py`에는 입력 형식만 둔다.
 - 회사 ID, 건 ID, 토큰은 도구의 입력값으로 두지 않는다. 모델에게 보이지 않게 `runtime`에서 꺼낸다.
+
+### LLM 작업 폴더
+
+그래프 없이 LLM을 부르는 작업은 `llm_tasks/`에 두고, `services/`에서 `llm.py`를 부른다.
+일시적 오류나 형식 오류로 다시 부르는 것은 반복으로 보지 않는다. 아래에서 필요한 파일만 만든다.
+
+```text
+llm_tasks/<작업>/
+├── models.py      # 내부 데이터 타입
+├── llm.py         # LLM 인터페이스(Protocol)와 실제 호출
+├── fakes.py       # FAKE_AI와 테스트용 가짜 구현
+├── outputs.py     # LLM 구조화 출력 형식
+├── validators.py  # 모델 출력 검증
+└── prompts/       # 지시문 `<이름>-<버전>.system.md`, 메시지 조립 `messages.py`
+```
+
+- 폴더 이름은 하는 일로 짓는다. 예: `eval_grading`, `latest_grouping`
+- 분기나 도구 호출이 필요해지면 `agents/`로 옮긴다.
 
 ## 이름
 
@@ -142,7 +161,7 @@ agents/<봇>/
 새 API는 이 순서로 만든다.
 
 1. `schemas/`에 요청과 응답 DTO
-2. `services/`에 흐름. LLM 판단이 필요하면 `agents/`
+2. `services/`에 흐름. LLM 판단이 필요하면 `llm_tasks/`, 분기나 도구 호출도 있으면 `agents/`
 3. `api/dependencies.py`에 실제와 가짜 구현 조립
 4. `api/routes/`에 라우트, `main.py`에 등록
 5. 테스트. 새 설정은 `core/config.py`와 `.env.example`에 함께 추가

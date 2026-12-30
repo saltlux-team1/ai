@@ -10,10 +10,10 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_openai import ChatOpenAI
 
-from app.agents.latest_grouping.llm import ChatValueGrouper
-from app.agents.latest_grouping.models import Pricing
 from app.api.dependencies import get_latest_grouping_service
 from app.core.config import get_settings
+from app.llm_tasks.latest_grouping.llm import ChatValueGrouper
+from app.llm_tasks.latest_grouping.models import Pricing
 from app.main import app
 from app.schemas.latest_grouping import MAX_VALUES
 from app.services.latest_grouping_service import LatestGroupingService

@@ -7,12 +7,12 @@ import httpx
 import openai
 import pytest
 
-from app.agents.eval_grading.fakes import FakeGrader
-from app.agents.eval_grading.llm import JsonReply, to_ai_error
-from app.agents.eval_grading.models import to_grading_facts
-from app.agents.eval_grading.prompts.messages import build_user_prompt
 from app.core.exceptions import AiServerError, ErrorCode
 from app.core.security import InternalCall
+from app.llm_tasks.eval_grading.fakes import FakeGrader
+from app.llm_tasks.eval_grading.llm import JsonReply, to_ai_error
+from app.llm_tasks.eval_grading.models import to_grading_facts
+from app.llm_tasks.eval_grading.prompts.messages import build_user_prompt
 from app.schemas.common import AiCall
 from app.schemas.eval_grading import EvalGradingRequest, FactKind, Verdict
 from app.services.eval_grading_service import LlmGrader

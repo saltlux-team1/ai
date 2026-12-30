@@ -1,7 +1,7 @@
 """키 없이 쓰는 평가 채점 (IAPI-009, FAKE_AI=true)."""
 
-from app.agents.eval_grading.models import GradingFact, to_grading_facts
 from app.core.security import InternalCall
+from app.llm_tasks.eval_grading.models import GradingFact, to_grading_facts
 from app.schemas.eval_grading import (
     EvalGradingRequest,
     EvalGradingResponse,
