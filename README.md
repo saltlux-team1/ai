@@ -30,9 +30,13 @@ app/
 ├── schemas/       # 요청·응답 DTO
 ├── services/      # 엔드포인트와 그래프 사이 처리
 ├── shared/        # 여러 에이전트가 같이 쓰는 모듈 (LLM, 임베딩 등)
-└── agents/
-    ├── alphabot/  # 알파봇 (인수인계서 작성)
-    └── betabot/   # 베타봇 (IAPI-007)
+├── agents/        # 그래프가 있는 에이전트
+│   ├── alphabot/  # 알파봇 (인수인계서 작성)
+│   └── betabot/   # 베타봇 (IAPI-007)
+└── llm_tasks/     # 그래프 없이 LLM을 부르는 작업
+    ├── eval_grading/      # 평가 채점 (IAPI-009)
+    ├── graph_extraction/  # 그래프 추출 (IAPI-002)
+    └── latest_grouping/   # 최신본 그룹 나누기 (IAPI-003)
 docs/
 └── eval/          # 채점기 실험용 골든셋 설명
 judge/             # 채점기 프롬프트 실험 (judge/README.md)
